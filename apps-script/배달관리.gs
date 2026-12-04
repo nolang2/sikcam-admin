@@ -4,7 +4,7 @@
  * - 별도 Apps Script 프로젝트(독립형)로 만들고, 식사캠 시트를 ID로 열어 씁니다.
  * - 「대상자」 탭은 「배달담당」 열(담당 배달인력 이름)에만 씁니다.
  *   (식사캠 「대상자 가져오기」가 이 값을 이름으로 지켜 줍니다)
- * - 나머지 기존 탭(배달인력, 배달기록, 제공내역(식사캠), 설정)은 읽기만 합니다.
+ * - 나머지 기존 탭(배달인력, 배달기록, 제공내역(식사캠), 설정)은 읽기만 합니다. (배달 현황은 「배달기록」을 읽음)
  * - 이 사이트가 쓰는 탭은 새로 만듭니다:
  *     주소위치     : 주소로 찾은 어림 위치 (대상자 탭 위도·경도가 비었을 때만 지도에 씀)
  *     배송순서     : 담당자별 배달 순서
@@ -14,7 +14,7 @@
  * - 배달인력은 자기가 맡은 대상자만 받습니다. 전체 명단은 관리자만 봅니다.
  */
 
-var SHEET_ID = 'SHEET_ID_HERE'; // 식사캠 시트 ID를 넣으세요 // 식사캠 시트
+var SHEET_ID = 'SHEET_ID_HERE'; // 식사캠 시트
 var TZ = 'Asia/Seoul';
 var SESSION_SEC = 6 * 60 * 60;   // 로그인 유지 6시간
 var PORT_KEY = '#진도항';        // 배송순서에서 「진도항 배 싣기」 자리
@@ -76,7 +76,7 @@ function doPost(e) {
   try {
     var q = JSON.parse(e.postData.contents);
     var F = { '이름목록': 이름목록, '로그인': 로그인, '로그아웃': 로그아웃, '불러오기': 불러오기, '순서저장': 순서저장, '취소등록': 취소등록,
-      '취소되돌리기': 취소되돌리기, '배정저장': 배정저장, '주소좌표': 주소좌표, '위치채우기': 위치채우기, '배시간저장': 배시간저장, '설정저장': 설정저장 };
+      '취소되돌리기': 취소되돌리기, '배정저장': 배정저장, '주소좌표': 주소좌표, '위치채우기': 위치채우기, '배시간저장': 배시간저장, '설정저장': 설정저장, '배달현황': 배달현황 };
     if (!F[q.fn]) throw new Error('알 수 없는 요청입니다.');
     out = { r: F[q.fn].apply(null, q.args || []) };
   } catch (err) {
@@ -164,6 +164,33 @@ function 불러오기(token) {
     cfg: c,
     orders: orders
   };
+}
+
+/* ================= 배달 현황 (식사캠 「배달기록」 탭 읽기) ================= */
+function 배달현황(token, date) {
+  var me = who_(token);
+  date = String(date || '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('날짜를 골라 주세요.');
+  var sh = book_().getSheetByName('배달기록'), out = [];
+  if (sh && sh.getLastRow() > 1) {
+    var v = sh.getDataRange().getValues(), h = headIdx_(v[0]);
+    var col = function (r, n) { return h[n] == null ? '' : r[h[n]]; };
+    var mine = null;
+    if (me.role !== '관리자') { mine = {}; targets_().forEach(function (t) { if (t.worker === me.name) mine[t.name] = 1; }); }
+    for (var i = 1; i < v.length; i++) {
+      var r = v[i], at = dstr_(col(r, '촬영일시'), 'yyyy-MM-dd HH:mm');
+      var d = dstr_(col(r, '날짜')) || at.slice(0, 10);
+      if (d !== date) continue;
+      var name = String(col(r, '대상자')).trim(), w = String(col(r, '배달인력')).trim();
+      if (!name) continue;
+      if (mine && w !== me.name && !mine[name]) continue;
+      var tm = at.length >= 16 ? at.slice(11, 16) : (col(r, '시간') instanceof Date ? '' : String(col(r, '시간')).trim());
+      out.push({ name: name, worker: w, time: tm, lat: +col(r, '위도') || null, lng: +col(r, '경도') || null,
+        acc: String(col(r, 'GPS정확도(m)')), mode: String(col(r, '선택방식')), photo: String(col(r, '사진')) });
+    }
+  }
+  out.sort(function (a, b) { return a.time < b.time ? -1 : a.time > b.time ? 1 : 0; });
+  return { date: date, records: out };
 }
 
 /* ================= 순서 ================= */
