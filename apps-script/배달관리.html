@@ -1,0 +1,832 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>식사캠 배달관리</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@500;700&display=swap">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<style>
+:root{--top:#4a6372;--top2:#3e5563;--teal:#3a9e9b;--teal2:#2f8784;--bg:#fff;--grey:#f3f3f3;--ink:#222;--sub:#777;--line:#d6dde3;--th:#dbe5ec;--ok:#1a7f4b;--no:#c4291c;--cur:#b25e00;--sea:#2f6fb0}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font-family:"Noto Sans KR","Malgun Gothic","맑은 고딕","Apple SD Gothic Neo",sans-serif;font-size:13px;font-weight:500}
+/* 글꼴: 본문 Noto Sans KR Medium 500, 제목 Bold 700 */
+h1,h2,h3,h4,h5,th,b,strong,.brand,.ttl h3,aside h2,.win .wh,header nav button.on{font-weight:700!important}
+.leaflet-container{font-family:"Noto Sans KR",sans-serif;font-weight:500}
+button{font:inherit;font-weight:500;cursor:pointer;border:1px solid #c8c8c8;background:#fff;border-radius:2px;padding:4px 10px;color:#444;font-size:12.5px}
+button:hover{background:#f6f6f6}
+button.main{background:var(--teal);border-color:var(--teal);color:#fff}
+button.main:hover{background:var(--teal2)}
+button.red{color:var(--no);border-color:#e3a39c}
+button:disabled{opacity:.45;cursor:default}
+input,select,textarea{font:inherit;border:1px solid #c8c8c8;border-radius:2px;padding:5px 7px;background:#fff;color:var(--ink);font-size:13px}
+.hide{display:none!important}
+/* 로그인 */
+#login{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:16px;background:var(--top)}
+#login .box{background:#fff;border-radius:4px;padding:30px 26px;width:100%;max-width:340px}
+#login h1{font-size:19px;margin:0 0 4px;text-align:center}
+#login p{margin:0 0 14px;text-align:center;color:var(--sub)}
+#login label{display:block;font-weight:bold;margin:12px 0 4px;color:#555}
+#login input,#login select{width:100%;padding:9px;font-size:15px}
+#login button{width:100%;margin-top:18px;padding:10px;font-size:15px}
+/* 틀 */
+#app{display:flex;flex-direction:column;height:100vh}
+header{background:var(--top);color:#fff;display:flex;align-items:center;gap:14px;padding:0 18px;height:52px;flex:none}
+header .brand{font-size:17px;font-weight:bold;letter-spacing:1px;white-space:nowrap}
+header nav{display:flex;gap:2px;flex:none}
+header nav button{white-space:nowrap;border:none;border-radius:3px;padding:6px 12px;font-size:14px;color:rgba(255,255,255,.8);background:transparent}
+header nav button:hover{background:rgba(255,255,255,.12)}
+header nav button.on{background:rgba(255,255,255,.18);color:#fff;font-weight:bold}
+header .org{opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1}
+header .who{white-space:nowrap}
+header .hb{background:transparent;color:#fff;border-color:rgba(255,255,255,.45)}
+header .hb:hover{background:rgba(255,255,255,.12)}
+.wrap{display:flex;flex:1;min-height:0}
+aside{width:300px;flex:none;border-right:1px solid #e3e3e3;padding:14px 14px;overflow:auto;display:flex;flex-direction:column}
+aside h2{font-size:22px;margin:2px 0 12px}
+aside label{display:block;font-weight:bold;color:#555;margin:8px 0 3px;font-size:12px}
+aside select,aside input[type=date]{width:100%;padding:7px}
+main{flex:1;overflow:auto;padding:16px 20px 40px;min-width:0}
+main.mapMain{padding:0;overflow:hidden;position:relative}
+#map{position:absolute;inset:0;background:#dfe8ee}
+.ttl{display:flex;align-items:center;gap:8px;margin:0 0 10px;flex-wrap:wrap}
+.ttl h3{font-size:17px;margin:0}
+.ttl .sp{flex:1}
+.tools{display:flex;gap:4px;flex-wrap:wrap;align-items:center;margin:10px 0}
+.tools .sp{flex:1}
+/* 목록 */
+table.list{width:100%;border-collapse:collapse;border-top:2px solid #b9c7d1}
+table.list th{background:var(--th);font-weight:bold;padding:6px 6px;border-right:1px solid #fff;white-space:nowrap}
+table.list td{padding:5px 6px;border-bottom:1px solid #e6e6e6;text-align:center}
+table.list td.l{text-align:left}
+table.list tr:hover td{background:#fafcfd}
+table.list input,table.list select{padding:3px 5px;font-size:12.5px}
+.empty{text-align:center;color:var(--sub);padding:14px}
+.muted{color:var(--sub)}
+.tag{display:inline-block;padding:1px 6px;border-radius:9px;font-size:11px;background:#eef1f4;color:#555}
+.tag.sea{background:#e3eefa;color:var(--sea)}
+.tag.no{background:#fbe9e7;color:var(--no)}
+.tag.ok{background:#e6f4ec;color:var(--ok)}
+/* 배송 목록 */
+.sum{background:#f4f7f9;border:1px solid var(--line);padding:8px 10px;margin:10px 0 6px;line-height:1.6}
+.sum b{color:var(--teal2)}
+ol.stops{list-style:none;margin:6px 0;padding:0;flex:1;overflow:auto;min-height:120px}
+ol.stops li{display:flex;align-items:center;gap:7px;padding:7px 4px;border-bottom:1px solid #eee;background:#fff}
+ol.stops li.drag{opacity:.4}
+ol.stops li.over{border-top:2px solid var(--teal)}
+ol.stops .no{flex:none;width:24px;height:24px;border-radius:50%;background:var(--teal);color:#fff;font-weight:bold;display:flex;align-items:center;justify-content:center;font-size:12px}
+ol.stops li.sea .no{background:var(--sea)}
+ol.stops li.cx .no{background:#bbb}
+ol.stops .tx{flex:1;min-width:0;cursor:grab}
+ol.stops .tx b{display:block}
+ol.stops .tx span{display:block;color:var(--sub);font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ol.stops li.cx .tx b{text-decoration:line-through;color:#999}
+ol.stops .mv{display:flex;flex-direction:column;gap:2px}
+ol.stops .mv button{padding:0 6px;line-height:16px;font-size:11px}
+.cxList{margin:4px 0 8px;font-size:12px;color:var(--no)}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-top:6px}
+.btns button{padding:8px 4px}
+.btns .full{grid-column:1/3}
+.dirty{color:var(--cur);font-weight:bold;font-size:12px;margin-top:4px}
+/* 배 시간 */
+.ferry{position:absolute;right:10px;top:10px;z-index:500;background:#fff;border:1px solid #b9cde3;border-left:4px solid var(--sea);border-radius:3px;padding:8px 11px;box-shadow:0 2px 8px rgba(0,0,0,.15);max-width:280px;font-size:12.5px}
+.ferry h4{margin:0 0 4px;color:var(--sea);font-size:13.5px}
+.ferry .tm{display:flex;flex-wrap:wrap;gap:4px;margin:4px 0}
+.ferry .tm span{background:#eef4fb;border-radius:2px;padding:1px 6px}
+.ferry .tm span.past{color:#aaa;text-decoration:line-through;background:#f4f4f4}
+.ferry .tm span.next{background:var(--sea);color:#fff;font-weight:bold}
+.ferry small{color:var(--sub)}
+.ferry.ferryS{position:static;display:none;max-width:none;box-shadow:none;margin:0 0 6px}
+.legend{position:absolute;left:10px;bottom:22px;z-index:500;background:rgba(255,255,255,.93);border:1px solid #ccc;border-radius:3px;padding:6px 9px;font-size:11.5px;line-height:1.7}
+.legend i{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:4px;vertical-align:-1px}
+/* 지도 표시 */
+.pin{width:26px;height:26px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:var(--teal);border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center}
+.pin span{transform:rotate(45deg);color:#fff;font-weight:bold;font-size:11.5px}
+.pin.sea{background:var(--sea)}.pin.cx{background:#c9c9c9}.pin.other{background:#9aa7b1;width:16px;height:16px}.pin.start{background:#d08a1e}
+.pin.port{background:#16467a}
+/* 창 */
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:2000;display:flex;align-items:center;justify-content:center;padding:12px}
+.win{background:#fff;width:100%;max-width:520px;max-height:92vh;display:flex;flex-direction:column;border-radius:3px;box-shadow:0 10px 30px rgba(0,0,0,.3)}
+.win .wh{background:var(--top);color:#fff;padding:9px 14px;font-weight:bold;display:flex;justify-content:space-between;align-items:center}
+.win .wh button{background:transparent;border:none;color:#fff;font-size:16px}
+.win .wb{padding:14px;overflow:auto;line-height:1.6}
+.win .wf{padding:10px 14px;border-top:1px solid #e3e3e3;display:flex;justify-content:flex-end;gap:5px}
+.navSeg{display:block;width:100%;text-align:left;margin:5px 0;padding:9px 10px;font-size:14px}
+.form{display:grid;grid-template-columns:110px 1fr;gap:8px 10px;align-items:center;max-width:620px}
+.form b{color:#555;font-size:12.5px}
+.form input,.form select,.form textarea{width:100%}
+.box{border:1px solid var(--line);padding:12px 14px;margin:10px 0 16px;max-width:900px}
+.box h4{margin:0 0 10px;font-size:14px}
+.hint{background:#fff7e6;border:1px solid #f0c27a;color:#7a4300;padding:8px 10px;margin:8px 0;max-width:900px;line-height:1.6}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#2b3742;color:#fff;padding:10px 18px;border-radius:4px;z-index:3000;max-width:90vw;box-shadow:0 6px 20px rgba(0,0,0,.25);font-size:14px}
+#toast.err{background:var(--no)}
+#busy{position:fixed;inset:0;background:rgba(255,255,255,.5);z-index:2500;display:flex;align-items:center;justify-content:center;font-weight:bold;color:var(--teal);font-size:15px}
+.demo{background:#fff3cd;color:#7a5600;text-align:center;padding:3px;font-size:12px;flex:none}
+/* 서명지 */
+#printArea{background:#eee;padding:14px;overflow:auto}
+.page{background:#fff;margin:0 auto 14px;box-shadow:0 1px 4px rgba(0,0,0,.2);padding:12mm 10mm;width:297mm;min-height:200mm}
+.page.port{width:210mm;min-height:290mm}
+.page h1{text-align:center;font-size:20px;letter-spacing:4px;margin:0 0 4px}
+.page .meta{display:flex;justify-content:space-between;font-size:12px;margin:8px 0 6px}
+table.sig{width:100%;border-collapse:collapse;table-layout:fixed;font-size:11px}
+table.sig th,table.sig td{border:1px solid #000;padding:2px;text-align:center;height:13mm;overflow:hidden}
+table.sig th{background:#eef2f5;height:auto;padding:4px 1px;font-size:10.5px}
+table.sig td.nm{font-weight:bold;font-size:11.5px}
+table.sig td.cxc{background:repeating-linear-gradient(135deg,#f3f3f3,#f3f3f3 4px,#fff 4px,#fff 8px);color:#999;font-size:10px}
+table.sig td.off{background:#f2f2f2}
+table.sig th small{display:block;font-weight:500}
+table.sig2{width:100%;border-collapse:collapse;font-size:13px}
+table.sig2 th,table.sig2 td{border:1px solid #000;padding:4px;text-align:center;height:11mm}
+table.sig2 th{background:#eef2f5;height:auto}
+.page .foot{font-size:11px;color:#444;margin-top:6px}
+@media print{
+  @page{size:A4 landscape;margin:8mm}
+  body *{visibility:hidden}
+  #printArea,#printArea *{visibility:visible}
+  #printArea{position:absolute;left:0;top:0;background:#fff;padding:0;overflow:visible}
+  .page{box-shadow:none;margin:0;padding:0;width:auto;min-height:0;page-break-after:always}
+}
+body.portrait-print{}
+@media (max-width:820px){
+  header{padding:0 10px;gap:8px;flex-wrap:wrap;height:auto;padding:6px 10px}
+  header .org{display:none}
+  header nav{order:9;width:100%;overflow-x:auto}
+  header nav button{padding:6px 9px}
+  .wrap{flex-direction:column-reverse}
+  .wrap.page-map main.mapMain{flex:none;height:45vh}
+  aside{width:auto;border-right:none;border-top:1px solid #e3e3e3;padding:10px 12px;flex:1;min-height:0}
+  aside h2{display:none}
+  main{padding:12px}
+  ol.stops li{padding:10px 4px}
+  .btns button{padding:11px 4px;font-size:14px}
+  #ferry{display:none}
+  .ferry.ferryS:not(.hide){display:block}
+  .legend{display:none}
+  .form{grid-template-columns:1fr}
+  .hideM{display:none}
+}
+</style>
+</head>
+<body>
+<div id="login" class="hide">
+  <div class="box">
+    <h1>식사캠 배달관리</h1>
+    <p>담당자 이름과 PIN을 넣어 주세요</p>
+    <label>이름</label>
+    <select id="lgName"></select>
+    <label>PIN</label>
+    <input id="lgPin" type="password" inputmode="numeric" autocomplete="current-password" placeholder="숫자 4~6자리">
+    <button class="main" id="lgBtn">들어가기</button>
+  </div>
+</div>
+
+<div id="app" class="hide">
+  <div id="demoBar" class="demo hide">체험 모드: 예시 자료입니다. 저장해도 실제 시트에는 기록되지 않습니다.</div>
+  <header>
+    <div class="brand">식사캠</div>
+    <nav id="nav">
+      <button data-p="map">배달 지도</button>
+      <button data-p="cancel">도시락 취소</button>
+      <button data-p="sign">서명지 출력</button>
+      <button data-p="admin" class="adminOnly">관리</button>
+    </nav>
+    <div class="org" id="orgName"></div>
+    <div class="who" id="who"></div>
+    <button class="hb" id="logout">로그아웃</button>
+  </header>
+  <div class="wrap" id="wrap">
+    <aside id="side"></aside>
+    <main id="main"></main>
+  </div>
+</div>
+<div id="toast" class="hide"></div>
+<div id="busy" class="hide">처리 중…</div>
+
+<script>
+/* =========================================================
+   식사캠 배달관리 화면
+   - Apps Script 웹 앱에서 열면 google.script.run 으로 시트와 통신
+   - 그냥 파일로 열면 체험 모드(예시 자료)
+   ========================================================= */
+var DAYS = ['일','월','화','수','목','금','토'];
+var JINDO = [[34.27,125.98],[34.62,126.40]]; // 진도군(조도 포함) 대략 범위
+var S = {token:null, me:null, d:null, page:'map', date:null, worker:'', stops:[], cx:[], dirty:false, map:null, layer:null};
+
+function $(id){return document.getElementById(id);}
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+function toast(m,err){var t=$('toast');t.textContent=m;t.className=err?'err':'';clearTimeout(t._h);t._h=setTimeout(function(){t.className='hide';},err?5000:2500);}
+function busy(on){$('busy').classList.toggle('hide',!on);}
+function pad(n){return (n<10?'0':'')+n;}
+function ymd(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());}
+function parseYmd(s){var p=s.split('-');return new Date(+p[0],+p[1]-1,+p[2]);}
+function dayName(s){return DAYS[parseYmd(s).getDay()];}
+function isJodo(t){var key=(S.d.cfg['조도읍면']||'조도');return String(t.eup||'').indexOf(key.replace('면',''))>=0;}
+
+/* ---------- 서버 호출 ----------
+   1) Apps Script 웹 앱에서 열면 google.script.run
+   2) GitHub Pages 등에서 열면 아래 API_URL(Apps Script 웹 앱 /exec 주소)로 fetch
+   3) 둘 다 아니면 체험 모드 */
+var API_URL = '';   // ← GitHub Pages에 올릴 때 Apps Script 웹 앱 주소(/exec)를 넣으세요
+var GAS = (typeof google!=='undefined'&&google.script&&google.script.run);
+var DEMO = !GAS && !API_URL;
+function api(fn){
+  var args=[].slice.call(arguments,1);
+  return new Promise(function(res,rej){
+    if(DEMO){try{res(Demo[fn].apply(null,args));}catch(e){rej(e);}return;}
+    if(GAS){google.script.run.withSuccessHandler(res).withFailureHandler(function(e){rej(e);})[fn].apply(null,args);return;}
+    fetch(API_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({fn:fn,args:args}),redirect:'follow'})
+      .then(function(r){return r.json();})
+      .then(function(j){if(j&&j.error)rej(new Error(j.error));else res(j.r);})
+      .catch(function(){rej(new Error('서버와 연결하지 못했습니다. 인터넷 연결을 확인해 주세요.'));});
+  });
+}
+function call(fn){
+  var args=[].slice.call(arguments);busy(true);
+  return api.apply(null,args).then(function(r){busy(false);return r;},function(e){busy(false);var m=(e&&e.message)||String(e);if(/로그인/.test(m)){doLogout();}toast(m,true);throw e;});
+}
+
+/* ---------- 로그인 ---------- */
+function showLogin(){
+  $('login').classList.remove('hide');$('app').classList.add('hide');
+  api('이름목록').then(function(r){
+    var o='<option value="">이름 선택</option>';
+    r.workers.forEach(function(n){o+='<option>'+esc(n)+'</option>';});
+    o+='<option value="관리자">관리자</option>';
+    $('lgName').innerHTML=o;
+    try{var last=localStorage.getItem('sikcam_admin_last');if(last)$('lgName').value=last;}catch(e){}
+  }).catch(function(e){toast((e&&e.message)||'명단을 불러오지 못했습니다',true);});
+}
+$('lgBtn').onclick=function(){
+  var n=$('lgName').value,p=$('lgPin').value.trim();
+  if(!n||!p){toast('이름과 PIN을 넣어 주세요',true);return;}
+  call('로그인',n,p).then(function(r){
+    S.token=r.token;try{sessionStorage.setItem('sikcam_admin_tk',r.token);localStorage.setItem('sikcam_admin_last',n);}catch(e){}
+    $('lgPin').value='';start();
+  });
+};
+$('lgPin').onkeydown=function(e){if(e.key==='Enter')$('lgBtn').click();};
+function doLogout(){
+  if(S.token&&!DEMO)api('로그아웃',S.token).catch(function(){});
+  S.token=null;try{sessionStorage.removeItem('sikcam_admin_tk');}catch(e){}
+  showLogin();
+}
+$('logout').onclick=function(){if(S.dirty===true&&!confirm('저장하지 않은 순서가 있습니다. 나갈까요?'))return;doLogout();};
+
+function start(){
+  return call('불러오기',S.token).then(function(d){
+    S.d=d;S.me=d.me;
+    $('login').classList.add('hide');$('app').classList.remove('hide');
+    $('demoBar').classList.toggle('hide',!DEMO);
+    $('orgName').textContent=d.cfg['기관명']||'';
+    $('who').textContent=(S.me.role==='관리자'?'관리자':'배달 '+S.me.name);
+    [].forEach.call(document.querySelectorAll('.adminOnly'),function(b){b.classList.toggle('hide',S.me.role!=='관리자');});
+    if(!S.date)S.date=nextDeliveryDay(ymd(new Date()));
+    if(S.me.role!=='관리자')S.worker=S.me.name;
+    else if(!S.worker)S.worker=d.workers[0]||'';
+    go(S.page);
+  });
+}
+function nextDeliveryDay(s){ // 오늘이 배달 요일이 아니면 다음 배달 요일
+  var d=parseYmd(s);
+  for(var i=0;i<7;i++){if(['화','목','금'].indexOf(DAYS[d.getDay()])>=0)return ymd(d);d.setDate(d.getDate()+1);}
+  return s;
+}
+
+/* ---------- 화면 전환 ---------- */
+[].forEach.call(document.querySelectorAll('#nav button'),function(b){b.onclick=function(){if(S.page==='map'&&S.dirty===true&&!confirm('저장하지 않은 순서가 있습니다. 다른 화면으로 갈까요?'))return;go(b.getAttribute('data-p'));};});
+function go(p){
+  S.page=p;
+  [].forEach.call(document.querySelectorAll('#nav button'),function(b){b.classList.toggle('on',b.getAttribute('data-p')===p);});
+  $('wrap').className='wrap page-'+p;
+  var m=$('main');m.className=p==='map'?'mapMain':'';
+  if(S.map){try{S.map.remove();}catch(e){}S.map=null;}
+  $('side').classList.toggle('hide',p!=='map');
+  if(p==='map')pageMap();else if(p==='cancel')pageCancel();else if(p==='sign')pageSign();else if(p==='admin')pageAdmin();
+}
+
+/* =========================================================
+   배달 대상 계산
+   - 화·목·금 표시된 대상자에게 1개
+   - 조도: 화 1개, 목 2개(금요일분 포함), 금 없음 → 진도항에서 배에 실음
+   - 취소된 개수만큼 빼기
+   ========================================================= */
+function cancelCount(date,name){
+  var n=0;S.d.cancels.forEach(function(c){if(c.date===date&&c.name===name&&c.state!=='복구')n+=(+c.count||1);});return n;
+}
+function dueCount(t,date){
+  var dn=dayName(date);
+  if(isJodo(t)){
+    if(dn==='화')return +(S.d.cfg['조도화개수']||1);
+    if(dn==='목')return +(S.d.cfg['조도목개수']||2);
+    return 0;
+  }
+  return (dn==='화'||dn==='목'||dn==='금')&&t.days[dn]?1:0;
+}
+function dayList(date,worker){ // {land:[...], sea:[...], cx:[...]}
+  var r={land:[],sea:[],cx:[]};
+  S.d.targets.forEach(function(t){
+    if(worker&&t.worker!==worker)return;
+    var due=dueCount(t,date);if(!due)return;
+    var cx=cancelCount(date,t.name),left=Math.max(0,due-cx);
+    var o={t:t,due:due,cx:cx,left:left};
+    if(!left){r.cx.push(o);return;}
+    r.land.push(o);
+  });
+  return r;
+}
+var PORT_KEY='#진도항';
+function jodoLoad(date){ // 그날 배에 실을 조도 도시락 (전체 조도 대상자 기준)
+  var src=S.d.jodoLoad||S.d.targets.filter(isJodo),r=[];
+  src.forEach(function(t){var due=dueCount(t,date);if(!due)return;var cx=cancelCount(date,t.name),left=Math.max(0,due-cx);if(left)r.push({t:t,due:due,cx:cx,left:left});});
+  return r;
+}
+function portPoint(){var c=S.d.cfg;return {lat:+c['선적항위도'],lng:+c['선적항경도'],name:c['선적항이름']||'진도항'};}
+function islandPoint(){var c=S.d.cfg;return {lat:+c['조도출발지위도'],lng:+c['조도출발지경도'],name:c['조도출발지이름']||'창유항'};}
+function isIslandRoute(){return S.stops.length&&S.stops.every(function(s){return s.kind==='land'&&isJodo(s.o.t);});}
+function startPoint(){
+  if(isIslandRoute()){var ip=islandPoint();if(has(ip))return ip;}
+  var c=S.d.cfg;return {lat:+c['출발지위도'],lng:+c['출발지경도'],name:c['출발지이름']||'출발지'};
+}
+function loaderOf(){return String(S.d.cfg['선적담당자']||'').trim();}
+function buildStops(){
+  var L=dayList(S.date,S.worker),stops=[];
+  L.land.forEach(function(o){stops.push({key:o.t.name,kind:'land',o:o,lat:o.t.lat,lng:o.t.lng});});
+  if(S.worker&&loaderOf()===S.worker){
+    var sea=jodoLoad(S.date),p=portPoint(),n=0;sea.forEach(function(o){n+=o.left;});
+    if(n)stops.push({key:PORT_KEY,kind:'sea',list:sea,count:n,lat:p.lat,lng:p.lng,name:p.name});}
+  var ord=(S.d.orders[S.worker]||[]);
+  stops.sort(function(a,b){var ia=ord.indexOf(a.key),ib=ord.indexOf(b.key);ia=ia<0?9999:ia;ib=ib<0?9999:ib;return ia-ib||(a.key<b.key?-1:1);});
+  S.stops=stops;S.cx=L.cx;S.dirty=false;
+}
+
+/* ---------- 순서 추천: 가까운 곳부터 + 2-opt 다듬기 ---------- */
+function dist(a,b){
+  if(!has(a)||!has(b))return 1e9;
+  var R=6371,toR=Math.PI/180,dLa=(b.lat-a.lat)*toR,dLo=(b.lng-a.lng)*toR;
+  var h=Math.sin(dLa/2)*Math.sin(dLa/2)+Math.cos(a.lat*toR)*Math.cos(b.lat*toR)*Math.sin(dLo/2)*Math.sin(dLo/2);
+  return 2*R*Math.asin(Math.sqrt(h))*1.3; // 도로는 직선보다 약 1.3배
+}
+function has(p){return p&&isFinite(p.lat)&&isFinite(p.lng)&&p.lat&&p.lng;}
+function recommend(quiet){
+  var st=startPoint(),pts=S.stops.filter(has),noPos=S.stops.filter(function(s){return !has(s);});
+  var route=[],cur=st,left=pts.slice();
+  while(left.length){var bi=0,bd=1e18;left.forEach(function(p,i){var d=dist(cur,p);if(d<bd){bd=d;bi=i;}});cur=left.splice(bi,1)[0];route.push(cur);}
+  // 2-opt (끝으로 돌아오지 않는 열린 경로)
+  function len(r){var s=0,c=st;r.forEach(function(p){s+=dist(c,p);c=p;});return s;}
+  var improved=true,guard=0;
+  while(improved&&guard++<60){improved=false;
+    for(var i=0;i<route.length-1;i++)for(var k=i+1;k<route.length;k++){
+      var nr=route.slice(0,i).concat(route.slice(i,k+1).reverse(),route.slice(k+1));
+      if(len(nr)+1e-9<len(route)){route=nr;improved=true;}
+    }}
+  S.stops=route.concat(noPos);S.dirty=quiet===true?'auto':true;
+  if(quiet===true){toast('저장된 순서가 없어 가까운 순서로 추천했습니다. 확인 후 「순서 저장」을 눌러 주세요.');return;}
+  renderStops();drawMap();
+  toast('가까운 순서로 추천했습니다. 확인 후 「순서 저장」을 눌러 주세요.');
+}
+function routeKm(){var s=0,c=startPoint();S.stops.forEach(function(p){if(has(p)){s+=dist(c,p);c=p;}});return s;}
+
+/* ---------- 배달 지도 화면 ---------- */
+function pageMap(){
+  var admin=S.me.role==='관리자',d=S.d;
+  var wOpt=d.workers.map(function(w){return '<option'+(w===S.worker?' selected':'')+'>'+esc(w)+'</option>';}).join('');
+  $('side').innerHTML='<h2>배달 지도</h2>'+
+    '<label>배달 날짜</label><input type="date" id="dDate" value="'+S.date+'">'+
+    (admin?'<label>배달 담당자</label><select id="dWorker">'+wOpt+'</select>':'')+
+    '<div class="sum" id="dSum"></div><div class="ferry ferryS hide" id="ferryS"></div>'+
+    '<ol class="stops" id="stops"></ol>'+
+    '<div id="dirty" class="dirty hide">순서를 바꿨습니다. 「순서 저장」을 눌러야 남습니다.</div>'+
+    '<div class="btns">'+
+      '<button id="bRec">순서 추천</button><button class="main" id="bSave">순서 저장</button>'+
+      '<button class="main full" id="bNav">🧭 휴대폰 네비로 경로 열기</button>'+
+    '</div>';
+  $('main').innerHTML='<div id="map"></div><div class="ferry hide" id="ferry"></div>'+
+    '<div class="legend"><div><i style="background:#d08a1e"></i>출발지</div><div><i style="background:var(--teal)"></i>배달 순서</div><div><i style="background:#16467a"></i>진도항(조도 배 싣기)</div><div><i style="background:var(--sea)"></i>조도 배달지</div><div><i style="background:#c9c9c9"></i>취소</div><div><i style="background:#9aa7b1"></i>다른 담당자</div></div>';
+  $('dDate').onchange=function(){if(S.dirty===true&&!confirm('저장하지 않은 순서가 있습니다. 날짜를 바꿀까요?')){this.value=S.date;return;}S.date=this.value;refreshMap();};
+  if(admin)$('dWorker').onchange=function(){if(S.dirty===true&&!confirm('저장하지 않은 순서가 있습니다. 담당자를 바꿀까요?')){this.value=S.worker;return;}S.worker=this.value;refreshMap();};
+  $('bRec').onclick=recommend;
+  $('bSave').onclick=saveOrder;
+  $('bNav').onclick=openNav;
+  initMap();refreshMap();
+}
+/* ---------- 지도: 네이버 지도(Client ID 있을 때) 또는 OpenStreetMap ---------- */
+var NAVER_STATE=''; // '', 'loading', 'ok', 'fail'
+window.navermap_authFailure=function(){NAVER_STATE='fail';toast('네이버 지도 인증에 실패해 기본 지도로 보여 드립니다. Client ID와 등록한 사이트 주소를 확인해 주세요.',true);if(S.page==='map'){if(S.map&&S.map.destroy)try{S.map.destroy();}catch(e){}S.map=null;$('map').innerHTML='';initMap();drawMap();}};
+function naverKey(){return String((S.d&&S.d.cfg['네이버지도ClientID'])||'').trim();}
+function loadNaver(cb){
+  if(window.naver&&naver.maps){NAVER_STATE='ok';cb(true);return;}
+  if(NAVER_STATE==='fail'||!naverKey()){cb(false);return;}
+  NAVER_STATE='loading';
+  var sc=document.createElement('script');
+  sc.src='https://oapi.map.naver.com/openapi/v3/maps.js?ncpKeyId='+encodeURIComponent(naverKey());
+  sc.onload=function(){NAVER_STATE=(window.naver&&naver.maps)?'ok':'fail';cb(NAVER_STATE==='ok');};
+  sc.onerror=function(){NAVER_STATE='fail';cb(false);};
+  document.head.appendChild(sc);
+}
+function initMap(){
+  loadNaver(function(ok){
+    if(S.page!=='map'||!$('map'))return;
+    if(ok&&NAVER_STATE==='ok')S.map=NaverMap($('map'));
+    else if(typeof L!=='undefined')S.map=LeafMap($('map'));
+    else{$('map').innerHTML='<div class="empty" style="padding-top:40px">지도를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.</div>';S.map=null;}
+    drawMap();
+  });
+}
+function pinHtml(cls,txt){return '<div class="pin '+cls+'"><span>'+txt+'</span></div>';}
+function LeafMap(el){
+  var m=L.map(el,{zoomControl:true}).fitBounds(JINDO);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'&copy; OpenStreetMap'}).addTo(m);
+  var g=L.layerGroup().addTo(m);
+  return {
+    kind:'osm',
+    clear:function(){g.clearLayers();},
+    marker:function(lat,lng,html,size,pop,z){L.marker([lat,lng],{icon:L.divIcon({className:'',html:html,iconSize:[size,size],iconAnchor:[size/2,size],popupAnchor:[0,-size]}),zIndexOffset:z||0}).bindPopup(pop).addTo(g);},
+    line:function(pts){L.polyline(pts,{color:'#3a9e9b',weight:4,opacity:.75,dashArray:'8 6'}).addTo(g);},
+    fit:function(b){if(b.length>1)m.fitBounds(b,{padding:[40,40],maxZoom:14});else m.fitBounds(JINDO);},
+    focus:function(lat,lng){m.setView([lat,lng],15);},
+    remove:function(){m.remove();}
+  };
+}
+function NaverMap(el){
+  var N=naver.maps,m=new N.Map(el,{center:new N.LatLng(34.45,126.2),zoom:10,zoomControl:true,zoomControlOptions:{position:N.Position.TOP_LEFT},mapDataControl:false,scaleControl:true});
+  var items=[],info=new N.InfoWindow({content:'',borderColor:'#9aa7b1',anchorSize:new N.Size(10,8),pixelOffset:new N.Point(0,-4)});
+  function bounds(b){var bb=new N.LatLngBounds(new N.LatLng(b[0][0],b[0][1]),new N.LatLng(b[0][0],b[0][1]));b.forEach(function(p){bb.extend(new N.LatLng(p[0],p[1]));});return bb;}
+  return {
+    kind:'naver',
+    clear:function(){items.forEach(function(x){x.setMap(null);});items=[];info.close();},
+    marker:function(lat,lng,html,size,pop,z){
+      var mk=new N.Marker({position:new N.LatLng(lat,lng),map:m,zIndex:z||0,icon:{content:html,size:new N.Size(size,size),anchor:new N.Point(size/2,size)}});
+      N.Event.addListener(mk,'click',function(){info.setContent('<div style="padding:7px 10px;font-size:12.5px;line-height:1.5;font-family:Noto Sans KR,sans-serif">'+pop+'</div>');info.open(m,mk);});
+      items.push(mk);
+    },
+    line:function(pts){items.push(new N.Polyline({map:m,path:pts.map(function(p){return new N.LatLng(p[0],p[1]);}),strokeColor:'#3a9e9b',strokeWeight:4,strokeOpacity:.8,strokeStyle:'shortdash'}));},
+    fit:function(b){m.fitBounds(bounds(b.length>1?b:JINDO),{top:40,right:40,bottom:40,left:40});if(b.length>1&&m.getZoom()>14)m.setZoom(14);},
+    focus:function(lat,lng){m.setCenter(new N.LatLng(lat,lng));m.setZoom(15);},
+    remove:function(){this.clear();try{m.destroy();}catch(e){}}
+  };
+}
+function refreshMap(){
+  buildStops();
+  if(S.stops.length>1&&!(S.d.orders[S.worker]||[]).length){recommend(true);}
+  renderStops();drawMap();renderFerry();
+}
+function renderStops(){
+  var dn=dayName(S.date),deliv=['화','목','금'].indexOf(dn)>=0;
+  var land=0,sea=0,meals=0;S.stops.forEach(function(s){if(s.kind==='land'){land++;meals+=s.o.left;}else{sea+=s.list.length;meals+=s.count;}});
+  var noPos=S.stops.filter(function(s){return !has(s);}).length;
+  $('dSum').innerHTML=!deliv?'<b>'+esc(S.date)+' ('+dn+')</b>은 배달 요일(화·목·금)이 아닙니다.':
+    '<b>'+esc(S.date)+' ('+dn+')</b> · '+esc(S.worker||'담당자 없음')+'<br>배달 '+land+'곳'+(sea?' + 진도항 배 싣기 '+sea+'명분':'')+' · 도시락 <b>'+meals+'개</b>'+
+    (S.stops.length?' · 약 '+routeKm().toFixed(1)+'km':'')+
+    (S.cx.length?'<br><span style="color:var(--no)">취소 '+S.cx.length+'명: '+S.cx.map(function(o){return esc(o.t.name);}).join(', ')+'</span>':'')+
+    (noPos?'<br><span style="color:var(--cur)">위치 없는 곳 '+noPos+'곳은 지도에 안 보이고 맨 뒤에 둡니다.</span>':'');
+  var h='';
+  S.stops.forEach(function(s,i){
+    var cls=(s.kind==='sea'||isJodo(s.o.t))?'sea':'',t,sub;
+    if(s.kind==='sea'){t='🚢 '+esc(s.name)+' 배에 싣기';sub='조도 '+s.list.length+'명 · 도시락 '+s.count+'개 ('+s.list.map(function(o){return esc(o.t.name)+(o.left>1?'×'+o.left:'');}).join(', ')+')';}
+    else{t=esc(s.o.t.name)+(s.o.cx?' <span class="tag no">'+s.o.cx+'개 취소</span>':'');sub=(isJodo(s.o.t)&&s.o.left>1?'도시락 '+s.o.left+'개 · ':'')+esc(s.o.t.addr||'주소 없음')+(has(s)?'':' · 위치 없음');}
+    h+='<li draggable="true" data-i="'+i+'" class="'+cls+'"><div class="no">'+(i+1)+'</div><div class="tx"><b>'+t+'</b><span>'+sub+'</span></div>'+
+      '<div class="mv"><button data-u="'+i+'" title="위로">▲</button><button data-dn="'+i+'" title="아래로">▼</button></div></li>';
+  });
+  $('stops').innerHTML=h||'<div class="empty">이 날 배달할 곳이 없습니다.</div>';
+  $('dirty').classList.toggle('hide',!S.dirty);
+  [].forEach.call($('stops').querySelectorAll('button[data-u]'),function(b){b.onclick=function(){move(+b.getAttribute('data-u'),-1);};});
+  [].forEach.call($('stops').querySelectorAll('button[data-dn]'),function(b){b.onclick=function(){move(+b.getAttribute('data-dn'),1);};});
+  // 끌어서 옮기기 (PC)
+  var from=null;
+  [].forEach.call($('stops').querySelectorAll('li'),function(li){
+    li.ondragstart=function(){from=+li.getAttribute('data-i');li.classList.add('drag');};
+    li.ondragend=function(){li.classList.remove('drag');};
+    li.ondragover=function(e){e.preventDefault();li.classList.add('over');};
+    li.ondragleave=function(){li.classList.remove('over');};
+    li.ondrop=function(e){e.preventDefault();li.classList.remove('over');var to=+li.getAttribute('data-i');if(from===null||from===to)return;
+      var it=S.stops.splice(from,1)[0];S.stops.splice(to,0,it);S.dirty=true;renderStops();drawMap();};
+    li.querySelector('.tx').onclick=function(){var s=S.stops[+li.getAttribute('data-i')];if(S.map&&has(s))S.map.focus(s.lat,s.lng);};
+  });
+}
+function move(i,d){var j=i+d;if(j<0||j>=S.stops.length)return;var t=S.stops[i];S.stops[i]=S.stops[j];S.stops[j]=t;S.dirty=true;renderStops();drawMap();}
+function drawMap(){
+  if(!S.map)return;var M=S.map;M.clear();
+  var st=startPoint(),line=[],bounds=[];
+  if(has(st)){M.marker(st.lat,st.lng,pinHtml('start','출'),26,'<b>출발</b><br>'+esc(st.name),500);line.push([st.lat,st.lng]);bounds.push([st.lat,st.lng]);}
+  // 다른 담당자 배달지 (관리자만, 같은 날)
+  if(S.me.role==='관리자'){
+    dayList(S.date,'').land.forEach(function(o){if(o.t.worker!==S.worker&&has(o.t))M.marker(o.t.lat,o.t.lng,'<div class="pin other"></div>',16,esc(o.t.name)+'<br>담당: '+esc(o.t.worker||'없음'),1);});
+  }
+  S.stops.forEach(function(s,i){
+    if(!has(s))return;
+    var pop=s.kind==='sea'?'<b>'+(i+1)+'. '+esc(s.name)+'</b><br>조도 배에 싣기 · 도시락 '+s.count+'개':'<b>'+(i+1)+'. '+esc(s.o.t.name)+'</b><br>'+esc(s.o.t.addr||'')+'<br>도시락 '+s.o.left+'개';
+    M.marker(s.lat,s.lng,pinHtml(s.kind==='sea'?'port':(isJodo(s.o.t)?'sea':''),i+1),26,pop,1000-i);
+    line.push([s.lat,s.lng]);bounds.push([s.lat,s.lng]);
+  });
+  S.cx.forEach(function(o){if(has(o.t))M.marker(o.t.lat,o.t.lng,pinHtml('cx','✕'),26,'<b>'+esc(o.t.name)+'</b><br>취소 '+o.cx+'개',2);});
+  if(line.length>1)M.line(line);
+  M.fit(bounds);
+}
+
+/* ---------- 조도 배 시간 ---------- */
+function season(date){
+  var c=S.d.cfg,md=date.slice(5),su=c['하절기시작']||'03-01',wi=c['동절기시작']||'11-01';
+  return (md>=su&&md<wi)?'하절기':'동절기';
+}
+function ferryTimes(date){
+  var se=season(date);
+  return S.d.ferry.filter(function(f){return f.season===se&&f.dir==='진도항→조도';}).map(function(f){return f;}).sort(function(a,b){return a.time<b.time?-1:1;});
+}
+function renderFerry(){
+  var box=$('ferry'),box2=$('ferryS');if(!box)return;
+  var island=isIslandRoute(),has=island||S.stops.some(function(s){return s.kind==='sea';});
+  box2.classList.toggle('hide',!has);
+  if(!has){box.classList.add('hide');return;}
+  var se=season(S.date),list=ferryTimes(S.date),now=new Date(),today=ymd(now)===S.date,hm=pad(now.getHours())+':'+pad(now.getMinutes()),nextSet=false;
+  var tm=list.map(function(f){var c='';if(today&&f.time<hm)c='past';else if(today&&!nextSet){c='next';nextSet=true;}
+    return '<span class="'+c+'" title="'+esc(f.ship||'')+'">'+esc(f.time)+(f.note?'<small> '+esc(f.note)+'</small>':'')+'</span>';}).join('');
+  box.innerHTML='<h4>🚢 진도항 → 조도(창유) 배 시간 · '+se+'</h4>'+(island?'<small>진도항 출항 시각입니다. 창유항 도착은 보통 30~40분 뒤입니다.</small>':'')+'<div class="tm">'+(tm||'<small>배 시간이 없습니다. 관리 → 배 시간에서 넣어 주세요.</small>')+'</div>'+
+    '<small>'+(dayName(S.date)==='목'?'목요일은 금요일분까지 2개씩 싣습니다. ':'')+'출항 전 매표소에 확인하세요. '+esc(S.d.cfg['배연락처']||'')+'</small>';
+  box.classList.remove('hide');box2.innerHTML=box.innerHTML;
+}
+
+/* ---------- 순서 저장 ---------- */
+function saveOrder(){
+  if(!S.stops.length){toast('저장할 배달지가 없습니다.',true);return;}
+  var keys=S.stops.map(function(s){return s.key;});
+  // 오늘 목록에 없는 기존 순서(다른 요일 대상)는 뒤에 그대로 유지
+  var old=S.d.orders[S.worker]||[];old.forEach(function(k){if(keys.indexOf(k)<0)keys.push(k);});
+  call('순서저장',S.token,S.worker,keys).then(function(r){S.d.orders[S.worker]=r.order;S.dirty=false;renderStops();toast('배송 순서를 저장했습니다.');});
+}
+
+/* ---------- 휴대폰 네비 ---------- */
+function openNav(){
+  var pts=S.stops.filter(has);
+  if(!pts.length){toast('위치가 있는 배달지가 없습니다.',true);return;}
+  var label=function(s,i){return (i+1)+'번 '+(s.kind==='sea'?s.name:s.o.t.name);};
+  var idx=S.stops.map(function(s,i){return {s:s,i:i};}).filter(function(x){return has(x.s);});
+  // 네이버 지도: 경유지 5곳까지 → 6곳씩 끊어서 구간으로
+  var segs=[],h='';
+  for(var a=0;a<idx.length;a+=6)segs.push(idx.slice(a,a+6));
+  var app='appname='+encodeURIComponent(location.hostname||'sikcam');
+  segs.forEach(function(seg,si){
+    var dst=seg[seg.length-1],q='nmap://route/car?';
+    if(si>0){var prv=segs[si-1][segs[si-1].length-1];q+='slat='+prv.s.lat+'&slng='+prv.s.lng+'&sname='+encodeURIComponent(label(prv.s,prv.i))+'&';}
+    seg.slice(0,-1).forEach(function(x,k){q+='v'+(k+1)+'lat='+x.s.lat+'&v'+(k+1)+'lng='+x.s.lng+'&v'+(k+1)+'name='+encodeURIComponent(label(x.s,x.i))+'&';});
+    q+='dlat='+dst.s.lat+'&dlng='+dst.s.lng+'&dname='+encodeURIComponent(label(dst.s,dst.i))+'&'+app;
+    h+='<a href="'+q+'"><button class="navSeg main">네이버 지도 '+(segs.length>1?(si+1)+'구간: ':'')+(seg[0].i+1)+'번 → '+(dst.i+1)+'번 ('+seg.length+'곳)</button></a>';
+  });
+  h+='<div class="muted" style="margin:10px 0 4px">한 곳씩 안내받기 (카카오맵)</div>';
+  idx.forEach(function(x){
+    var u='https://map.kakao.com/link/to/'+encodeURIComponent(label(x.s,x.i))+','+x.s.lat+','+x.s.lng;
+    h+='<a href="'+u+'" target="_blank"><button class="navSeg">'+esc(label(x.s,x.i))+'</button></a>';
+  });
+  modal('🧭 휴대폰 네비로 경로 열기','<div class="muted">'+esc(S.date)+' · '+esc(S.worker)+' · 저장된 순서대로 엽니다.</div>'+
+    (S.dirty?'<div class="hint">순서를 바꾼 뒤 아직 저장하지 않았습니다. 화면에 보이는 순서로 엽니다.</div>':'')+h+
+    '<div class="muted" style="margin-top:10px;font-size:12px">네이버 지도 앱이 설치된 휴대폰에서 열립니다. 첫 구간은 지금 내 위치에서 출발합니다. 네이버 지도는 경유지를 5곳까지만 받아서 6곳씩 나눴습니다.</div>');
+}
+function modal(title,body,foot){
+  var m=document.createElement('div');m.className='modal';
+  m.innerHTML='<div class="win"><div class="wh"><span>'+title+'</span><button>✕</button></div><div class="wb">'+body+'</div>'+(foot?'<div class="wf">'+foot+'</div>':'')+'</div>';
+  document.body.appendChild(m);
+  m.querySelector('.wh button').onclick=function(){m.remove();};
+  m.onclick=function(e){if(e.target===m)m.remove();};
+  return m;
+}
+
+/* =========================================================
+   도시락 취소 (전화 받고 등록)
+   ========================================================= */
+function pageCancel(){
+  var d=S.d,today=ymd(new Date());
+  var opt=d.targets.slice().sort(function(a,b){return a.name<b.name?-1:1;}).map(function(t){return '<option value="'+esc(t.name)+'">'+esc(t.name)+(t.eup?' ('+esc(t.eup)+')':'')+'</option>';}).join('');
+  $('main').innerHTML='<div class="ttl"><h3>도시락 취소</h3></div>'+
+    '<div class="box"><h4>전화로 취소 받기</h4><div class="form">'+
+      '<b>대상자</b><div><input id="cFind" placeholder="이름 검색" style="width:140px"> <select id="cName" style="width:auto;min-width:180px"><option value="">선택</option>'+opt+'</select></div>'+
+      '<b>배달 날짜</b><div><input type="date" id="cDate" value="'+nextDeliveryDay(today)+'" style="width:auto"> <span id="cDue" class="muted"></span></div>'+
+      '<b>취소 개수</b><div><select id="cCount" style="width:auto"><option>1</option></select></div>'+
+      '<b>사유</b><select id="cReason"><option>진도군 밖 병원 진료</option><option>입원</option><option>가족 방문·외출</option><option>기타</option></select>'+
+      '<b>메모</b><input id="cMemo" placeholder="예: 광주 병원, 목요일 오후 귀가">'+
+      '<b>전화 받은 사람</b><input id="cBy" value="'+esc(S.me.role==='관리자'?'':S.me.name)+'">'+
+      '<b></b><div><button class="main" id="cSave">취소 등록</button></div>'+
+    '</div></div>'+
+    '<div class="ttl"><h3 style="font-size:15px">취소 목록</h3><span class="sp"></span><input type="month" id="cMonth" value="'+today.slice(0,7)+'"></div>'+
+    '<div id="cList"></div>';
+  $('cFind').oninput=function(){var q=this.value.trim();[].forEach.call($('cName').options,function(o,i){if(i)o.hidden=q&&o.value.indexOf(q)<0;});var f=[].filter.call($('cName').options,function(o,i){return i&&!o.hidden;});if(f.length===1){$('cName').value=f[0].value;updDue();}};
+  $('cName').onchange=updDue;$('cDate').onchange=updDue;
+  $('cSave').onclick=function(){
+    var n=$('cName').value,dt=$('cDate').value;
+    if(!n||!dt){toast('대상자와 날짜를 골라 주세요',true);return;}
+    var t=findT(n);if(!dueCount(t,dt)){toast(n+' 님은 '+dt+'('+dayName(dt)+')에 배달이 없습니다.',true);return;}
+    if(dueCount(t,dt)-cancelCount(dt,n)<=0){toast(n+' 님 '+dt+' 도시락은 이미 모두 취소되어 있습니다.',true);return;}
+    call('취소등록',S.token,{date:dt,name:n,count:+$('cCount').value,reason:$('cReason').value,memo:$('cMemo').value.trim(),by:$('cBy').value.trim()}).then(function(r){
+      S.d.cancels=r.cancels;toast(n+' 님 '+dt+' 도시락을 취소했습니다.');$('cMemo').value='';updDue();listCancel();});
+  };
+  $('cMonth').onchange=listCancel;
+  updDue();listCancel();
+}
+function findT(n){for(var i=0;i<S.d.targets.length;i++)if(S.d.targets[i].name===n)return S.d.targets[i];return null;}
+function updDue(){
+  var n=$('cName').value,dt=$('cDate').value,t=n&&findT(n);
+  if(!t||!dt){$('cDue').textContent=dt?'('+dayName(dt)+')':'';$('cCount').innerHTML='<option>1</option>';return;}
+  var due=dueCount(t,dt),cx=cancelCount(dt,n),left=due-cx;
+  $('cDue').innerHTML='('+dayName(dt)+') '+(due?'도시락 '+due+'개'+(isJodo(t)?' · 조도':'')+(cx?' · 이미 '+cx+'개 취소':'')+' · 담당 '+esc(t.worker||'없음'):'<span style="color:var(--no)">이 날은 배달이 없습니다</span>');
+  var o='';for(var i=1;i<=Math.max(1,left);i++)o+='<option>'+i+'</option>';$('cCount').innerHTML=o;$('cCount').value=String(Math.max(1,left));
+}
+function listCancel(){
+  var m=$('cMonth').value,rows=S.d.cancels.filter(function(c){return c.date.slice(0,7)===m;}).sort(function(a,b){return a.date<b.date?-1:a.date>b.date?1:0;});
+  var h='<table class="list"><tr><th>배달 날짜</th><th>대상자</th><th>개수</th><th>사유</th><th class="hideM">메모</th><th class="hideM">받은 사람</th><th class="hideM">등록</th><th>상태</th><th></th></tr>';
+  rows.forEach(function(c){
+    var back=c.state==='복구';
+    h+='<tr style="'+(back?'color:#aaa':'')+'"><td>'+esc(c.date)+' ('+dayName(c.date)+')</td><td>'+esc(c.name)+'</td><td>'+esc(c.count)+'</td><td>'+esc(c.reason)+'</td><td class="l hideM">'+esc(c.memo)+'</td><td class="hideM">'+esc(c.by)+'</td><td class="hideM">'+esc(c.at)+'</td>'+
+      '<td>'+(back?'<span class="tag">되돌림</span>':'<span class="tag no">취소</span>')+'</td><td>'+(back?'':'<button data-id="'+esc(c.id)+'">되돌리기</button>')+'</td></tr>';
+  });
+  if(!rows.length)h+='<tr><td colspan="9" class="empty">이 달 취소가 없습니다.</td></tr>';
+  $('cList').innerHTML=h+'</table>';
+  [].forEach.call($('cList').querySelectorAll('button[data-id]'),function(b){b.onclick=function(){
+    if(!confirm('이 취소를 되돌려 다시 배달할까요?'))return;
+    call('취소되돌리기',S.token,b.getAttribute('data-id')).then(function(r){S.d.cancels=r.cancels;listCancel();updDue();toast('되돌렸습니다.');});
+  };});
+}
+
+/* =========================================================
+   서명지 출력 (한 달 1장)
+   ========================================================= */
+function pageSign(){
+  var d=S.d,admin=S.me.role==='관리자',ym=ymd(new Date()).slice(0,7);
+  var wOpt=(admin?'<option value="">전체 (담당자별로 한 장씩)</option>':'')+d.workers.filter(function(w){return admin||w===S.me.name;}).map(function(w){return '<option>'+esc(w)+'</option>';}).join('');
+  $('main').innerHTML='<div class="ttl"><h3>서명지 출력</h3><span class="sp"></span>'+
+    '<input type="month" id="sMonth" value="'+ym+'"> <select id="sWorker">'+wOpt+'</select> '+
+    '<select id="sMode"><option value="w">담당자별 (대상자 × 날짜 표)</option><option value="t">대상자별 (1명 1장)</option></select> '+
+    '<button class="main" id="sPrint">🖨 출력</button></div>'+
+    '<div class="hint">양식을 받기 전 임시 서식입니다. 한 달에 1장을 쓰고, 배달 요일(화·목·금, 조도는 화·목) 칸에 어르신 서명을 받습니다. 미리 취소된 날은 빗금으로 표시됩니다. 양식 파일을 주시면 그 모양에 맞춰 바꿔 드릴게요.</div>'+
+    '<div id="printArea"></div>';
+  $('sMonth').onchange=renderSign;$('sWorker').onchange=renderSign;$('sMode').onchange=renderSign;
+  $('sPrint').onclick=function(){window.print();};
+  renderSign();
+}
+function monthDates(ym){var p=ym.split('-'),d=new Date(+p[0],+p[1]-1,1),r=[];while(d.getMonth()===+p[1]-1){var dn=DAYS[d.getDay()];if(dn==='화'||dn==='목'||dn==='금')r.push(ymd(d));d.setDate(d.getDate()+1);}return r;}
+function renderSign(){
+  var ym=$('sMonth').value,wsel=$('sWorker').value,mode=$('sMode').value,d=S.d;
+  if(!ym)return;
+  var dates=monthDates(ym),ws=wsel?[wsel]:d.workers.slice(),org=esc(d.cfg['기관명']||''),title=esc(d.cfg['서명지제목']||'도시락 배달 확인서');
+  var yt=ym.split('-'),mTitle=yt[0]+'년 '+(+yt[1])+'월';
+  var html='';
+  function targetsOf(w){
+    var ord=d.orders[w]||[],list=d.targets.filter(function(t){return t.worker===w&&dates.some(function(x){return dueCount(t,x);});});
+    list.sort(function(a,b){var ka=a.name,kb=b.name,ia=ord.indexOf(ka),ib=ord.indexOf(kb);ia=ia<0?9999:ia;ib=ib<0?9999:ib;return ia-ib||(a.name<b.name?-1:1);});
+    return list;
+  }
+  if(mode==='w'){
+    ws.forEach(function(w){
+      var list=targetsOf(w);if(!list.length)return;
+      for(var p=0;p<list.length;p+=12){
+        var part=list.slice(p,p+12);
+        html+='<div class="page"><h1>'+title+'</h1><div class="meta"><span>'+org+'</span><span><b>'+mTitle+'</b> · 담당 '+esc(w)+(list.length>12?' ('+(p/12+1)+'/'+Math.ceil(list.length/12)+')':'')+'</span></div>'+
+          '<table class="sig"><colgroup><col style="width:30px"><col style="width:76px">'+dates.map(function(){return '<col>';}).join('')+'</colgroup><tr><th>번호</th><th>성명</th>'+
+          dates.map(function(x){return '<th>'+(+x.slice(8))+'일<small>'+dayName(x)+'</small></th>';}).join('')+'</tr>';
+        part.forEach(function(t,i){
+          html+='<tr><td>'+(p+i+1)+'</td><td class="nm">'+esc(t.name)+(isJodo(t)?'<br><small style="font-weight:500">조도</small>':'')+'</td>';
+          dates.forEach(function(x){var due=dueCount(t,x),cx=cancelCount(x,t.name);
+            html+=!due?'<td class="off"></td>':(cx>=due?'<td class="cxc">취소</td>':'<td>'+(due-cx>1?'<small style="color:#888">'+(due-cx)+'개</small>':'')+'</td>');});
+          html+='</tr>';
+        });
+        html+='</table><div class="foot">회색 칸은 배달이 없는 날, 빗금은 미리 취소된 날입니다. 출력일 '+ymd(new Date())+'</div></div>';
+      }
+    });
+  } else {
+    ws.forEach(function(w){targetsOf(w).forEach(function(t){
+      var my=dates.filter(function(x){return dueCount(t,x);});
+      html+='<div class="page port"><h1>'+title+'</h1><div class="meta"><span>'+org+'</span><span><b>'+mTitle+'</b></span></div>'+
+        '<table class="sig2"><tr><th style="width:22%">성명</th><td class="nm" style="text-align:left;padding-left:10px"><b>'+esc(t.name)+'</b></td><th style="width:18%">담당</th><td>'+esc(w)+'</td></tr>'+
+        '<tr><th>주소</th><td colspan="3" style="text-align:left;padding-left:10px">'+esc(t.addr||'')+'</td></tr></table><br>'+
+        '<table class="sig2"><tr><th style="width:8%">번호</th><th style="width:22%">배달일</th><th style="width:12%">개수</th><th>받는 분 서명</th><th style="width:20%">비고</th></tr>';
+      my.forEach(function(x,i){var due=dueCount(t,x),cx=cancelCount(x,t.name);
+        html+='<tr><td>'+(i+1)+'</td><td>'+(+x.slice(5,7))+'/'+(+x.slice(8))+' ('+dayName(x)+')</td><td>'+(cx>=due?'-':(due-cx))+'</td><td'+(cx>=due?' class="cxc"':'')+'>'+(cx>=due?'취소':'')+'</td><td></td></tr>';});
+      html+='</table><div class="foot">출력일 '+ymd(new Date())+'</div></div>';
+    });});
+  }
+  $('printArea').innerHTML=html||'<div class="empty" style="background:#fff">이 달 배달 대상이 없습니다. 관리 → 담당 배정을 먼저 해 주세요.</div>';
+  var st=document.getElementById('pgSize');if(!st){st=document.createElement('style');st.id='pgSize';document.head.appendChild(st);}
+  st.textContent='@media print{@page{size:A4 '+(mode==='w'?'landscape':'portrait')+';margin:8mm}}';
+}
+
+/* =========================================================
+   관리 (관리자만): 담당 배정·위치, 배 시간, 설정
+   ========================================================= */
+function pageAdmin(){
+  $('main').innerHTML='<div class="ttl"><h3>관리</h3></div>'+
+    '<div class="tools"><button data-t="as" class="main">담당 배정·위치</button><button data-t="fe">배 시간</button><button data-t="cf">설정</button></div><div id="adm"></div>';
+  [].forEach.call($('main').querySelectorAll('.tools button'),function(b){b.onclick=function(){[].forEach.call($('main').querySelectorAll('.tools button'),function(x){x.classList.toggle('main',x===b);});admTab(b.getAttribute('data-t'));};});
+  admTab('as');
+}
+function admTab(t){if(t==='as')admAssign();else if(t==='fe')admFerry();else admCfg();}
+function admAssign(){
+  var d=S.d,wOpt=function(v){return '<option value="">(없음)</option>'+d.workers.map(function(w){return '<option'+(w===v?' selected':'')+'>'+esc(w)+'</option>';}).join('');};
+  var noW=d.targets.filter(function(t){return !t.worker;}).length,noP=d.targets.filter(function(t){return !has(t);}).length;
+  var h='<div class="hint">대상자마다 배달 담당자를 고르고 「배정 저장」을 누르세요. 위치가 없는 분은 「주소로 위치 찾기」로 어림 위치를 넣을 수 있습니다. 식사캠 앱으로 그 집에서 처음 사진을 찍으면 정확한 위치로 바뀝니다.</div>'+
+    '<div class="tools"><input id="aFind" placeholder="이름·주소 검색"> <select id="aFilter"><option value="">전체 '+d.targets.length+'명</option><option value="now">담당 없음 '+noW+'명</option><option value="nop">위치 없음 '+noP+'명</option><option value="jodo">조도</option></select>'+
+    '<span class="sp"></span><button id="aGeo">📍 주소로 위치 찾기 ('+noP+'명)</button><button class="main" id="aSave">배정 저장</button></div>'+
+    '<table class="list" id="aTbl"><tr><th>성명</th><th>읍면</th><th class="hideM">주소</th><th>요일</th><th>위치</th><th>담당자</th></tr>';
+  d.targets.forEach(function(t,i){
+    var dy=isJodo(t)?'<span class="tag sea">조도 화1·목2</span>':['화','목','금'].filter(function(x){return t.days[x];}).join('·');
+    h+='<tr data-n="'+esc(t.name)+'" data-k="'+esc(t.name+' '+t.addr+' '+t.eup)+'" data-w="'+(t.worker?1:0)+'" data-p="'+(has(t)?1:0)+'" data-j="'+(isJodo(t)?1:0)+'">'+
+      '<td>'+esc(t.name)+'</td><td>'+esc(t.eup)+'</td><td class="l hideM">'+esc(t.addr)+'</td><td>'+dy+'</td><td>'+(!has(t)?'<span class="tag no">없음</span>':t.pos==='주소'?'<span class="tag" title="주소로 찾은 어림 위치. 식사캠 앱으로 그 집에서 사진을 찍으면 정확한 위치로 바뀝니다">주소 어림</span>':'<span class="tag ok">사진 위치</span>')+'</td>'+
+      '<td><select data-i="'+i+'">'+wOpt(t.worker)+'</select></td></tr>';
+  });
+  $('adm').innerHTML=h+'</table>';
+  function filt(){var q=$('aFind').value.trim(),f=$('aFilter').value;[].forEach.call($('aTbl').querySelectorAll('tr[data-n]'),function(r){
+    var ok=(!q||r.getAttribute('data-k').indexOf(q)>=0)&&(!f||(f==='now'&&r.getAttribute('data-w')==='0')||(f==='nop'&&r.getAttribute('data-p')==='0')||(f==='jodo'&&r.getAttribute('data-j')==='1'));r.classList.toggle('hide',!ok);});}
+  $('aFind').oninput=filt;$('aFilter').onchange=filt;
+  $('aSave').onclick=function(){
+    var m={};[].forEach.call($('aTbl').querySelectorAll('select[data-i]'),function(s){var t=d.targets[+s.getAttribute('data-i')];if((t.worker||'')!==s.value)m[t.name]=s.value;});
+    if(!Object.keys(m).length){toast('바뀐 배정이 없습니다.');return;}
+    call('배정저장',S.token,m).then(function(r){S.d.targets=r.targets;toast(Object.keys(m).length+'명 배정을 저장했습니다.');admAssign();});
+  };
+  $('aGeo').onclick=function(){
+    if(!noP){toast('위치가 없는 분이 없습니다.');return;}
+    call('위치채우기',S.token).then(function(r){S.d.targets=r.targets;toast(r.filled+'명 위치를 찾았습니다.'+(r.failed.length?' 못 찾음: '+r.failed.join(', '):''),r.failed.length>0);admAssign();});
+  };
+}
+function admFerry(){
+  var d=S.d;
+  var h='<div class="hint">진도군청 누리집 여객선 운항시간표(진도항↔창유항)를 기본으로 넣어 두었습니다. 시간표가 바뀌면 여기서 고쳐 주세요. 하절기·동절기 기간은 「설정」에서 바꿉니다.</div>';
+  ['동절기','하절기'].forEach(function(se){
+    h+='<div class="box"><h4>'+se+'</h4><table class="list"><tr><th>방향</th><th>출항 시각</th><th>배 이름</th><th>비고</th><th></th></tr>';
+    d.ferry.forEach(function(f,i){if(f.season!==se)return;
+      h+='<tr><td><select data-f="'+i+'" data-k="dir"><option'+(f.dir==='진도항→조도'?' selected':'')+'>진도항→조도</option><option'+(f.dir==='조도→진도항'?' selected':'')+'>조도→진도항</option></select></td>'+
+        '<td><input type="time" data-f="'+i+'" data-k="time" value="'+esc(f.time)+'"></td><td><input data-f="'+i+'" data-k="ship" value="'+esc(f.ship)+'"></td><td><input data-f="'+i+'" data-k="note" value="'+esc(f.note)+'"></td>'+
+        '<td><button class="red" data-del="'+i+'">삭제</button></td></tr>';});
+    h+='</table><div class="tools"><button data-add="'+se+'">+ 시간 추가</button></div></div>';
+  });
+  h+='<button class="main" id="fSave">배 시간 저장</button>';
+  $('adm').innerHTML=h;
+  var F=d.ferry.map(function(f){return Object.assign({},f);});
+  function sync(){[].forEach.call($('adm').querySelectorAll('[data-f]'),function(el){F[+el.getAttribute('data-f')][el.getAttribute('data-k')]=el.value;});}
+  [].forEach.call($('adm').querySelectorAll('[data-del]'),function(b){b.onclick=function(){sync();F.splice(+b.getAttribute('data-del'),1);d.ferry=F;admFerry();};});
+  [].forEach.call($('adm').querySelectorAll('[data-add]'),function(b){b.onclick=function(){sync();F.push({season:b.getAttribute('data-add'),dir:'진도항→조도',time:'',ship:'',note:''});d.ferry=F;admFerry();};});
+  $('fSave').onclick=function(){sync();call('배시간저장',S.token,F.filter(function(f){return f.time;})).then(function(r){S.d.ferry=r.ferry;toast('배 시간을 저장했습니다.');admFerry();});};
+}
+var CFG_FIELDS=[['기관명','기관 이름'],['출발지이름','출발지 (도시락 싣는 곳)'],['출발지위도','출발지 위도'],['출발지경도','출발지 경도'],
+  ['선적담당자','진도항에서 배에 싣는 담당자'],['선적항이름','조도 배 싣는 항구'],['선적항위도','항구 위도'],['선적항경도','항구 경도'],['조도출발지이름','조도 배달 출발 항구'],['조도출발지위도','조도 항구 위도'],['조도출발지경도','조도 항구 경도'],['조도읍면','조도 읍면 이름'],['조도화개수','조도 화요일 개수'],['조도목개수','조도 목요일 개수'],
+  ['하절기시작','하절기 시작 (월-일)'],['동절기시작','동절기 시작 (월-일)'],['배연락처','배 매표소 연락처'],['서명지제목','서명지 제목'],['네이버지도ClientID','네이버 지도 Client ID'],['관리자PIN','관리자 PIN (바꿀 때만)']];
+function admCfg(){
+  var c=S.d.cfg,h='<div class="box"><h4>설정</h4><div class="form">';
+  CFG_FIELDS.forEach(function(f){h+='<b>'+f[1]+'</b><input id="cf_'+f[0]+'" value="'+esc(f[0]==='관리자PIN'?'':c[f[0]])+'"'+(f[0]==='관리자PIN'?' type="password" placeholder="비워 두면 그대로"':'')+'>';});
+  h+='<b></b><div><button class="main" id="cfSave">설정 저장</button> <button id="cfHere">📍 지금 내 위치를 출발지로</button></div>'+
+    '<b>주소로 찾기</b><div><input id="cfAddr" placeholder="예: 의신면 왕온로 20-7" style="width:60%"> <button id="cfFind">출발지 위도·경도 찾기</button></div></div></div>'+
+    '<div class="hint">출발지 위도·경도는 구글 지도에서 그 장소를 길게 눌렀을 때 나오는 숫자(예: 34.48, 126.26)를 넣으면 됩니다.</div>';
+  $('adm').innerHTML=h;
+  $('cfHere').onclick=function(){if(!navigator.geolocation){toast('이 기기는 위치를 쓸 수 없습니다.',true);return;}
+    navigator.geolocation.getCurrentPosition(function(p){$('cf_출발지위도').value=p.coords.latitude.toFixed(6);$('cf_출발지경도').value=p.coords.longitude.toFixed(6);toast('위치를 넣었습니다. 「설정 저장」을 누르세요.');},function(){toast('위치를 가져오지 못했습니다.',true);},{enableHighAccuracy:true,timeout:15000});};
+  $('cfFind').onclick=function(){var a=$('cfAddr').value.trim();if(!a){toast('주소를 넣어 주세요',true);return;}
+    call('주소좌표',S.token,a).then(function(r){$('cf_출발지위도').value=(+r.lat).toFixed(6);$('cf_출발지경도').value=(+r.lng).toFixed(6);toast('찾았습니다: '+r.found+' · 「설정 저장」을 누르세요.');});};
+  $('cfSave').onclick=function(){var o={};CFG_FIELDS.forEach(function(f){var v=$('cf_'+f[0]).value.trim();if(f[0]==='관리자PIN'&&!v)return;o[f[0]]=v;});
+    call('설정저장',S.token,o).then(function(r){S.d.cfg=r.cfg;$('orgName').textContent=r.cfg['기관명']||'';toast('설정을 저장했습니다.');admCfg();});};
+}
+
+/* =========================================================
+   체험 모드 (예시 자료) — 실제 시트와 연결되지 않음
+   ========================================================= */
+var Demo=(function(){
+  var cfg={'기관명':'서경노인복지관','출발지이름':'복지관','출발지위도':'34.4870','출발지경도':'126.2630','선적담당자':'박배달','조도출발지이름':'창유항','조도출발지위도':'34.2990','조도출발지경도':'126.0560','선적항이름':'진도항(팽목)','선적항위도':'34.3760','선적항경도':'126.1080',
+    '조도읍면':'조도면','조도화개수':'1','조도목개수':'2','하절기시작':'03-01','동절기시작':'11-01','배연락처':'새섬두레호 061-544-5353 · 한림페리 061-544-0833','서명지제목':'도시락 배달 확인서'};
+  var W=['김배달','이배달','박배달','조도배달'];
+  var P=[['김OO','진도읍','진도읍 남동리',34.4855,126.2672,'화목금','김배달'],['이OO','진도읍','진도읍 성내리',34.4902,126.2601,'화목금','김배달'],['박OO','진도읍','진도읍 동외리',34.4810,126.2710,'화목','김배달'],
+    ['최OO','군내면','군내면 녹진리',34.5640,126.3080,'화목금','김배달'],['정OO','군내면','군내면 분토리',34.5360,126.2830,'화금','김배달'],['강OO','고군면','고군면 오산리',34.4840,126.3420,'화목금','이배달'],
+    ['조OO','고군면','고군면 회동리',34.4300,126.3540,'화목금','이배달'],['윤OO','의신면','의신면 사천리',34.4370,126.2880,'화목금','이배달'],['장OO','의신면','의신면 돈지리',34.4590,126.3010,'목금','이배달'],
+    ['임OO','임회면','임회면 석교리',34.4040,126.1990,'화목금','박배달'],['한OO','임회면','임회면 남동리',34.3830,126.1420,'화목금','박배달'],['오OO','지산면','지산면 인지리',34.4400,126.1450,'화목','박배달'],
+    ['서OO','조도면','조도면 창유리',34.3070,126.0560,'화목금','조도배달'],['신OO','조도면','조도면 유토리',34.3150,126.0280,'화목','조도배달'],['문OO','조도면','조도면 신전리',34.2870,126.0150,'화목','조도배달'],['권OO','진도읍','진도읍 교동리',null,null,'화목금','']];
+  var T=P.map(function(p){return {name:p[0],eup:p[1],addr:'전남 진도군 '+p[2],lat:p[3],lng:p[4],days:{'화':p[5].indexOf('화')>=0?1:0,'목':p[5].indexOf('목')>=0?1:0,'금':p[5].indexOf('금')>=0?1:0},worker:p[6]};});
+  var ferry=[];
+  [['동절기',['07:30','08:20','09:30','10:30','14:00','16:00','17:00']],['하절기',['07:30','08:20','09:50','10:30','12:10','15:20','17:00','18:00']]].forEach(function(s){s[1].forEach(function(t){ferry.push({season:s[0],dir:'진도항→조도',time:t,ship:'',note:''});});});
+  var cancels=[],orders={},seq=1;
+  var d0=new Date();while(['화','목','금'].indexOf(DAYS[d0.getDay()])<0)d0.setDate(d0.getDate()+1);
+  cancels.push({id:'c'+(seq++),date:ymd(d0),name:'이OO',count:1,reason:'진도군 밖 병원 진료',memo:'광주 병원',by:'관리자',at:ymd(new Date()),state:''});
+  function all(me){return {me:me,workers:W,targets:T,cancels:cancels,ferry:ferry,cfg:cfg,orders:orders};}
+  var me=null;
+  return {
+    '이름목록':function(){return {workers:W};},
+    '로그인':function(n,p){me={name:n,role:n==='관리자'?'관리자':'배달'};return {token:'demo'};},
+    '로그아웃':function(){return true;},
+    '불러오기':function(){var r=all(me||{name:'관리자',role:'관리자'});r.jodoLoad=T.filter(function(t){return t.eup.indexOf('조도')>=0;}).map(function(t){return {name:t.name,eup:t.eup,days:t.days};});return r;},
+    '순서저장':function(tk,w,keys){orders[w]=keys;return {order:keys};},
+    '취소등록':function(tk,c){c.id='c'+(seq++);c.at=ymd(new Date());c.state='';cancels.push(c);return {cancels:cancels};},
+    '취소되돌리기':function(tk,id){cancels.forEach(function(c){if(c.id===id)c.state='복구';});return {cancels:cancels};},
+    '배정저장':function(tk,m){T.forEach(function(t){if(t.name in m)t.worker=m[t.name];});return {targets:T};},
+    '위치채우기':function(){var f=[];T.forEach(function(t){if(!has(t)){t.lat=34.4880;t.lng=126.2650;f.push(t.name);}});return {targets:T,filled:f.length,failed:[]};},
+    '배시간저장':function(tk,F){ferry=F;return {ferry:F};},
+    '주소좌표':function(){return {lat:34.4590,lng:126.2950,found:'(체험 모드 예시 위치)'};},
+    '설정저장':function(tk,o){delete o['관리자PIN'];Object.assign(cfg,o);return {cfg:cfg};}
+  };
+})();
+
+/* ---------- 시작 ---------- */
+(function(){
+  var tk=null;try{tk=sessionStorage.getItem('sikcam_admin_tk');}catch(e){}
+  if(DEMO){S.token='demo';Demo['로그인']('관리자','');start();return;}
+  if(tk){S.token=tk;start().catch(function(){showLogin();});}else showLogin();
+})();
+</script>
+</body>
+</html>
