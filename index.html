@@ -513,7 +513,9 @@ function LeafMap(el){
     remove:function(){m.remove();}
   };
 }
-function NaverMap(el){
+function NaverMap(box){
+  // 네이버 지도는 넣은 칸을 position:relative 로 바꿔서 높이가 0이 됨 → 안쪽 칸을 따로 만들어 씀
+  var el=document.createElement('div');el.style.cssText='position:absolute;left:0;top:0;right:0;bottom:0';box.appendChild(el);
   var N=naver.maps,m=new N.Map(el,{center:new N.LatLng(34.45,126.2),zoom:10,zoomControl:true,zoomControlOptions:{position:N.Position.TOP_LEFT},mapDataControl:false,scaleControl:true});
   var items=[],info=new N.InfoWindow({content:'',borderColor:'#9aa7b1',anchorSize:new N.Size(10,8),pixelOffset:new N.Point(0,-4)});
   function bounds(b){var bb=new N.LatLngBounds(new N.LatLng(b[0][0],b[0][1]),new N.LatLng(b[0][0],b[0][1]));b.forEach(function(p){bb.extend(new N.LatLng(p[0],p[1]));});return bb;}
@@ -528,7 +530,7 @@ function NaverMap(el){
     line:function(pts,c){items.push(new N.Polyline({map:m,path:pts.map(function(p){return new N.LatLng(p[0],p[1]);}),strokeColor:c||'#3a9e9b',strokeWeight:4,strokeOpacity:.8,strokeStyle:'shortdash'}));},
     fit:function(b){m.fitBounds(bounds(b.length>1?b:JINDO),{top:40,right:40,bottom:40,left:40});if(b.length>1&&m.getZoom()>14)m.setZoom(14);},
     focus:function(lat,lng){m.setCenter(new N.LatLng(lat,lng));m.setZoom(15);},
-    remove:function(){this.clear();try{m.destroy();}catch(e){}}
+    remove:function(){this.clear();try{m.destroy();}catch(e){}try{el.remove();}catch(e){}}
   };
 }
 function refreshMap(){
