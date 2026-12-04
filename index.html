@@ -724,14 +724,14 @@ function admTab(t){if(t==='as')admAssign();else if(t==='fe')admFerry();else admC
 function admAssign(){
   var d=S.d,wOpt=function(v){return '<option value="">(없음)</option>'+d.workers.map(function(w){return '<option'+(w===v?' selected':'')+'>'+esc(w)+'</option>';}).join('');};
   var noW=d.targets.filter(function(t){return !t.worker;}).length,noP=d.targets.filter(function(t){return !has(t);}).length;
-  var h='<div class="hint">대상자마다 배달 담당자를 고르고 「배정 저장」을 누르세요. 위치(위도·경도)가 없는 분은 「주소로 위치 찾기」를 누르면 주소로 찾아 넣습니다. 식사캠 앱으로 그 집에서 사진을 찍어도 위치가 채워집니다.</div>'+
+  var h='<div class="hint">대상자마다 배달 담당자를 고르고 「배정 저장」을 누르세요. 위치가 없는 분은 「주소로 위치 찾기」로 어림 위치를 넣을 수 있습니다. 식사캠 앱으로 그 집에서 처음 사진을 찍으면 정확한 위치로 바뀝니다.</div>'+
     '<div class="tools"><input id="aFind" placeholder="이름·주소 검색"> <select id="aFilter"><option value="">전체 '+d.targets.length+'명</option><option value="now">담당 없음 '+noW+'명</option><option value="nop">위치 없음 '+noP+'명</option><option value="jodo">조도</option></select>'+
     '<span class="sp"></span><button id="aGeo">📍 주소로 위치 찾기 ('+noP+'명)</button><button class="main" id="aSave">배정 저장</button></div>'+
     '<table class="list" id="aTbl"><tr><th>성명</th><th>읍면</th><th class="hideM">주소</th><th>요일</th><th>위치</th><th>담당자</th></tr>';
   d.targets.forEach(function(t,i){
     var dy=isJodo(t)?'<span class="tag sea">조도 화1·목2</span>':['화','목','금'].filter(function(x){return t.days[x];}).join('·');
     h+='<tr data-n="'+esc(t.name)+'" data-k="'+esc(t.name+' '+t.addr+' '+t.eup)+'" data-w="'+(t.worker?1:0)+'" data-p="'+(has(t)?1:0)+'" data-j="'+(isJodo(t)?1:0)+'">'+
-      '<td>'+esc(t.name)+'</td><td>'+esc(t.eup)+'</td><td class="l hideM">'+esc(t.addr)+'</td><td>'+dy+'</td><td>'+(has(t)?'<span class="tag ok">있음</span>':'<span class="tag no">없음</span>')+'</td>'+
+      '<td>'+esc(t.name)+'</td><td>'+esc(t.eup)+'</td><td class="l hideM">'+esc(t.addr)+'</td><td>'+dy+'</td><td>'+(!has(t)?'<span class="tag no">없음</span>':t.pos==='주소'?'<span class="tag" title="주소로 찾은 어림 위치. 식사캠 앱으로 그 집에서 사진을 찍으면 정확한 위치로 바뀝니다">주소 어림</span>':'<span class="tag ok">사진 위치</span>')+'</td>'+
       '<td><select data-i="'+i+'">'+wOpt(t.worker)+'</select></td></tr>';
   });
   $('adm').innerHTML=h+'</table>';
