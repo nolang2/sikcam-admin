@@ -416,9 +416,19 @@ function go(p){
    - 조도: 화 1개, 목 2개(금요일분 포함), 금 없음 → 진도항에서 배에 실음
    - 취소된 개수만큼 빼기
    ========================================================= */
-function cancelCount(date,name){ // 옮겨 온 원래 날짜에 받은 취소도 셈
-  var ds=[date];moves().forEach(function(m){if(m.to===date)ds.push(m.from);});
-  var n=0;S.d.cancels.forEach(function(c){if(ds.indexOf(c.date)>=0&&c.name===name&&c.state!=='복구')n+=(+c.count||1);});return n;
+/* 도시락 취소: 시작일(date)부터 끝날짜(end)까지. end '계속' = 되돌릴 때까지, 시작일과 같으면 하루만. count 0 = 전부 */
+function cxEnd(c){return c.end||c.date;}
+function cxActive(c,today){return c.state!=='복구'&&(c.end==='계속'||cxEnd(c)>=today);}
+function cxHits(c,d,froms){ // 취소 c가 배달일 d에 걸리는지 (옮긴 배달일이면 하루짜리 취소는 원래 날짜로도 봄)
+  if(c.state==='복구')return false;
+  if(c.date<=d&&(c.end==='계속'||d<=cxEnd(c)))return true;
+  return cxEnd(c)===c.date&&(froms||[]).indexOf(c.date)>=0;
+}
+function cxPeriod(c){var e=cxEnd(c);return c.end==='계속'?c.date+' ('+dayName(c.date)+')부터 계속':e===c.date?c.date+' ('+dayName(c.date)+') 하루':c.date+' ~ '+e;}
+function cancelCount(date,name,due){ // 그날 취소 개수 (due가 있으면 그 이상은 안 셈)
+  var fr=moves().filter(function(m){return m.to===date;}).map(function(m){return m.from;}),n=0;
+  S.d.cancels.forEach(function(c){if(c.name===name&&cxHits(c,date,fr))n+=(+c.count||99);});
+  return due==null?Math.min(n,99):Math.min(n,due);
 }
 function dueCount(t,date){
   return effDays(date).reduce(function(n,dn){
@@ -431,7 +441,7 @@ function dayList(date,worker){ // {land:[...], sea:[...], cx:[...]}
   S.d.targets.forEach(function(t){
     if(worker&&t.worker!==worker)return;
     var due=dueCount(t,date);if(!due)return;
-    var cx=cancelCount(date,t.name),left=Math.max(0,due-cx);
+    var cx=cancelCount(date,t.name,due),left=Math.max(0,due-cx);
     var o={t:t,due:due,cx:cx,left:left};
     if(!left){r.cx.push(o);return;}
     r.land.push(o);
@@ -441,7 +451,7 @@ function dayList(date,worker){ // {land:[...], sea:[...], cx:[...]}
 var PORT_KEY='#진도항';
 function jodoLoad(date){ // 그날 배에 실을 조도 도시락 (전체 조도 대상자 기준)
   var src=S.d.jodoLoad||S.d.targets.filter(isJodo),r=[];
-  src.forEach(function(t){var due=dueCount(t,date);if(!due)return;var cx=cancelCount(date,t.name),left=Math.max(0,due-cx);if(left)r.push({t:t,due:due,cx:cx,left:left});});
+  src.forEach(function(t){var due=dueCount(t,date);if(!due)return;var cx=cancelCount(date,t.name,due),left=Math.max(0,due-cx);if(left)r.push({t:t,due:due,cx:cx,left:left});});
   return r;
 }
 function portPoint(){var c=S.d.cfg;return {lat:+c['선적항위도'],lng:+c['선적항경도'],name:c['선적항이름']||'진도항'};}
@@ -932,51 +942,83 @@ function pageCancel(){
   $('main').innerHTML='<div class="ttl"><h3>도시락 취소</h3></div>'+
     '<div class="box"><h4>전화로 취소 받기</h4><div class="form">'+
       '<b>대상자</b><div><input id="cFind" placeholder="이름 검색" style="width:140px"> <select id="cName" style="width:auto;min-width:180px"><option value="">선택</option>'+opt+'</select></div>'+
-      '<b>배달 날짜</b><div><input type="date" id="cDate" value="'+nextDeliveryDay(today)+'" style="width:auto"> <span id="cDue" class="muted"></span></div>'+
-      '<b>취소 개수</b><div><select id="cCount" style="width:auto"><option>1</option></select></div>'+
+      '<b>취소 시작일</b><div><input type="date" id="cDate" value="'+nextDeliveryDay(today)+'" style="width:auto"> <span id="cDue" class="muted"></span></div>'+
+      '<b>기간</b><div class="row2"><label><input type="radio" name="cKind" value="계속" checked>다시 받을 때까지</label><label><input type="radio" name="cKind" value="하루">하루만</label>'+
+        '<label><input type="radio" name="cKind" value="까지">끝나는 날</label><input type="date" id="cEnd" style="max-width:170px" disabled></div>'+
+      '<small id="cKindTip">「다시 받을 때까지」는 아래 「지금 취소 중」에서 「다시 받기」를 누를 때까지 배달 지도·서명지 등에서 계속 빠집니다.</small>'+
+      '<b>취소 개수</b><div><select id="cCount" style="width:auto"><option value="0">전부</option></select></div>'+
       '<b>사유</b><select id="cReason"><option>진도군 밖 병원 진료</option><option>입원</option><option>가족 방문·외출</option><option>기타</option></select>'+
-      '<b>메모</b><input id="cMemo" placeholder="예: 광주 병원, 목요일 오후 귀가">'+
+      '<b>메모</b><input id="cMemo" placeholder="예: 광주 병원, 아들이 다시 연락 주기로 함">'+
       '<b>전화 받은 사람</b><input id="cBy" value="'+esc(S.me.role==='관리자'?'':S.me.name)+'">'+
       '<b></b><div><button class="main" id="cSave">취소 등록</button></div>'+
     '</div></div>'+
-    '<div class="ttl"><h3 style="font-size:15px">취소 목록</h3><span class="sp"></span><input type="month" id="cMonth" value="'+today.slice(0,7)+'"></div>'+
+    '<div class="ttl"><h3 style="font-size:15px">지금 취소 중</h3></div><div id="cNow"></div>'+
+    '<div class="ttl" style="margin-top:18px"><h3 style="font-size:15px">월별 취소 기록</h3><span class="sp"></span><input type="month" id="cMonth" value="'+today.slice(0,7)+'"></div>'+
     '<div id="cList"></div>';
   $('cFind').oninput=function(){var q=this.value.trim();[].forEach.call($('cName').options,function(o,i){if(i)o.hidden=q&&o.value.indexOf(q)<0;});var f=[].filter.call($('cName').options,function(o,i){return i&&!o.hidden;});if(f.length===1){$('cName').value=f[0].value;updDue();}};
   $('cName').onchange=updDue;$('cDate').onchange=updDue;
+  [].forEach.call(document.querySelectorAll('input[name=cKind]'),function(r){r.onchange=function(){var k=cKind();$('cEnd').disabled=k!=='까지';if(k==='까지'&&!$('cEnd').value)$('cEnd').value=$('cDate').value;
+    $('cKindTip').textContent=k==='계속'?'「다시 받을 때까지」는 아래 「지금 취소 중」에서 「다시 받기」를 누를 때까지 배달 지도·서명지 등에서 계속 빠집니다.':k==='하루'?'고른 날 하루만 빠집니다.':'시작일부터 끝나는 날까지 빠지고, 그 다음 배달일부터 다시 배달합니다.';updDue();};});
   $('cSave').onclick=function(){
-    var n=$('cName').value,dt=$('cDate').value;
-    if(!n||!dt){toast('대상자와 날짜를 골라 주세요',true);return;}
-    var t=findT(n);if(!dueCount(t,dt)){toast(n+' 님은 '+dt+'('+dayName(dt)+')에 배달이 없습니다.'+(moveNote(dt)?' '+moveNote(dt)+'.':''),true);return;}
-    if(dueCount(t,dt)-cancelCount(dt,n)<=0){toast(n+' 님 '+dt+' 도시락은 이미 모두 취소되어 있습니다.',true);return;}
-    call('취소등록',S.token,{date:dt,name:n,count:+$('cCount').value,reason:$('cReason').value,memo:$('cMemo').value.trim(),by:$('cBy').value.trim()}).then(function(r){
-      S.d.cancels=r.cancels;toast(n+' 님 '+dt+' 도시락을 취소했습니다.');$('cMemo').value='';updDue();listCancel();});
+    var n=$('cName').value,dt=$('cDate').value,k=cKind(),end=k==='계속'?'계속':k==='하루'?dt:$('cEnd').value;
+    if(!n||!dt){toast('대상자와 시작일을 골라 주세요',true);return;}
+    if(k==='까지'&&(!end||end<dt)){toast('끝나는 날을 시작일과 같거나 뒤로 골라 주세요',true);return;}
+    var t=findT(n),due=dueCount(t,dt),cnt=+$('cCount').value;
+    if(!(S.d.api>=3)){ // 예전 서버: 하루짜리만 저장됨
+      if(k!=='하루'){toast('서버 코드를 새 버전으로 배포해야 「다시 받을 때까지」·「끝나는 날」 취소가 저장됩니다. 지금은 「하루만」으로 넣어 주세요.',true);return;}
+      if(!cnt)cnt=Math.max(1,due);
+    }
+    if(k==='하루'&&!due){toast(n+' 님은 '+dt+'('+dayName(dt)+')에 배달이 없습니다.'+(moveNote(dt)?' '+moveNote(dt)+'.':''),true);return;}
+    var dup=S.d.cancels.filter(function(c){return c.name===n&&c.state!=='복구'&&!+c.count&&c.date<=dt&&(c.end==='계속'||cxEnd(c)>=dt);})[0];
+    if(dup){toast(n+' 님은 이미 취소 중입니다 ('+cxPeriod(dup)+'). 아래 목록을 확인해 주세요.',true);return;}
+    call('취소등록',S.token,{date:dt,end:end,name:n,count:cnt,reason:$('cReason').value,memo:$('cMemo').value.trim(),by:$('cBy').value.trim()}).then(function(r){
+      S.d.cancels=r.cancels;toast(n+' 님 도시락을 취소했습니다 ('+cxPeriod({date:dt,end:end})+').');$('cMemo').value='';updDue();listCancel();});
   };
   $('cMonth').onchange=listCancel;
   updDue();listCancel();
 }
+function cKind(){var r=document.querySelector('input[name=cKind]:checked');return r?r.value:'계속';}
 function findT(n){for(var i=0;i<S.d.targets.length;i++)if(S.d.targets[i].name===n)return S.d.targets[i];return null;}
 function updDue(){
   var n=$('cName').value,dt=$('cDate').value,t=n&&findT(n);
   var mvn=dt?moveNote(dt):'';
-  if(!t||!dt){$('cDue').innerHTML=dt?'('+dayName(dt)+')'+(mvn?' <span class="mvn">'+esc(mvn)+'</span>':''):'';$('cCount').innerHTML='<option>1</option>';return;}
-  var due=dueCount(t,dt),cx=cancelCount(dt,n),left=due-cx;
-  $('cDue').innerHTML='('+dayName(dt)+') '+(due?'도시락 '+due+'개'+(isJodo(t)?' · 조도':'')+(cx?' · 이미 '+cx+'개 취소':'')+' · 담당 '+esc(t.worker||'없음')+(mvn?' · <span class="mvn">'+esc(mvn)+'</span>':''):'<span style="color:var(--no)">'+esc(mvn||'이 날은 배달이 없습니다')+'</span>');
-  var o='';for(var i=1;i<=Math.max(1,left);i++)o+='<option>'+i+'</option>';$('cCount').innerHTML=o;$('cCount').value=String(Math.max(1,left));
+  if(!t||!dt){$('cDue').innerHTML=dt?'('+dayName(dt)+')'+(mvn?' <span class="mvn">'+esc(mvn)+'</span>':''):'';$('cCount').innerHTML='<option value="0">전부</option>';return;}
+  var due=dueCount(t,dt),cx=cancelCount(dt,n,due),now=S.d.cancels.filter(function(c){return c.name===n&&cxActive(c,ymd(new Date()));});
+  $('cDue').innerHTML='('+dayName(dt)+') '+(due?'도시락 '+due+'개'+(isJodo(t)?' · 조도':'')+(cx?' · 이미 '+cx+'개 취소':'')+' · 담당 '+esc(t.worker||'없음')+(mvn?' · <span class="mvn">'+esc(mvn)+'</span>':''):'<span style="color:var(--no)">'+esc(mvn||'이 날은 배달이 없습니다')+'</span>')+
+    (now.length?'<br><span style="color:var(--no)">지금 취소 중: '+now.map(function(c){return esc(cxPeriod(c))+(+c.count?' '+c.count+'개':'');}).join(', ')+'</span>':'');
+  // 조도처럼 하루 2개인 분은 1개만 취소할 수도 있음
+  var mx=isJodo(t)?Math.max(+(S.d.cfg['조도화개수']||1),+(S.d.cfg['조도목개수']||2)):Math.max(1,due),o='<option value="0">전부</option>';
+  for(var i=1;i<mx;i++)o+='<option value="'+i+'">'+i+'개 (하루에)</option>';$('cCount').innerHTML=o;
 }
+function cxRow(c,today){
+  var back=c.state==='복구',act=cxActive(c,today),one=cxEnd(c)===c.date&&c.end!=='계속';
+  return '<tr style="'+(back?'color:#aaa':'')+'"><td class="l">'+esc(cxPeriod(c))+'</td><td><b>'+esc(c.name)+'</b></td><td>'+(+c.count?esc(c.count)+'개':'전부')+'</td><td>'+esc(c.reason)+'</td><td class="l hideM">'+esc(c.memo)+'</td><td class="hideM">'+esc(c.by)+'</td><td class="hideM"><small>'+esc(c.at)+(c.done&&!back?'<br>'+esc(c.done):'')+'</small></td>'+
+    '<td>'+(back?'<span class="tag">되돌림</span>':act?'<span class="tag no">취소 중</span>':'<span class="tag">끝남</span>')+'</td>'+
+    '<td>'+(back||!act?'':one?'<button data-id="'+esc(c.id)+'" data-one="1">되돌리기</button>':'<button class="main" data-id="'+esc(c.id)+'">다시 받기</button>')+'</td></tr>';
+}
+var CX_HEAD='<tr><th>기간</th><th>대상자</th><th>개수</th><th>사유</th><th class="hideM">메모</th><th class="hideM">받은 사람</th><th class="hideM">등록</th><th>상태</th><th></th></tr>';
 function listCancel(){
-  var m=$('cMonth').value,rows=S.d.cancels.filter(function(c){return c.date.slice(0,7)===m;}).sort(function(a,b){return a.date<b.date?-1:a.date>b.date?1:0;});
-  var h='<table class="list"><tr><th>배달 날짜</th><th>대상자</th><th>개수</th><th>사유</th><th class="hideM">메모</th><th class="hideM">받은 사람</th><th class="hideM">등록</th><th>상태</th><th></th></tr>';
-  rows.forEach(function(c){
-    var back=c.state==='복구';
-    h+='<tr style="'+(back?'color:#aaa':'')+'"><td>'+esc(c.date)+' ('+dayName(c.date)+')</td><td>'+esc(c.name)+'</td><td>'+esc(c.count)+'</td><td>'+esc(c.reason)+'</td><td class="l hideM">'+esc(c.memo)+'</td><td class="hideM">'+esc(c.by)+'</td><td class="hideM">'+esc(c.at)+'</td>'+
-      '<td>'+(back?'<span class="tag">되돌림</span>':'<span class="tag no">취소</span>')+'</td><td>'+(back?'':'<button data-id="'+esc(c.id)+'">되돌리기</button>')+'</td></tr>';
-  });
-  if(!rows.length)h+='<tr><td colspan="9" class="empty">이 달 취소가 없습니다.</td></tr>';
-  $('cList').innerHTML=h+'</table>';
-  [].forEach.call($('cList').querySelectorAll('button[data-id]'),function(b){b.onclick=function(){
-    if(!confirm('이 취소를 되돌려 다시 배달할까요?'))return;
-    call('취소되돌리기',S.token,b.getAttribute('data-id')).then(function(r){S.d.cancels=r.cancels;listCancel();updDue();toast('되돌렸습니다.');});
+  var today=ymd(new Date()),m=$('cMonth').value,ms=m+'-01',me=m+'-31';
+  var byDate=function(a,b){return a.date<b.date?-1:a.date>b.date?1:(a.name<b.name?-1:1);};
+  var now=S.d.cancels.filter(function(c){return cxActive(c,today);}).sort(byDate);
+  $('cNow').innerHTML='<table class="list">'+CX_HEAD+now.map(function(c){return cxRow(c,today);}).join('')+(now.length?'':'<tr><td colspan="9" class="empty">지금 취소 중인 분이 없습니다.</td></tr>')+'</table>';
+  var rows=S.d.cancels.filter(function(c){return c.date<=me&&(c.end==='계속'||cxEnd(c)>=ms);}).sort(byDate);
+  $('cList').innerHTML='<table class="list">'+CX_HEAD+rows.map(function(c){return cxRow(c,today);}).join('')+(rows.length?'':'<tr><td colspan="9" class="empty">이 달 취소가 없습니다.</td></tr>')+'</table>';
+  [].forEach.call(document.querySelectorAll('#cNow button[data-id],#cList button[data-id]'),function(b){b.onclick=function(){
+    var c=S.d.cancels.filter(function(x){return x.id===b.getAttribute('data-id');})[0];if(!c)return;
+    if(b.getAttribute('data-one')){if(!confirm(c.name+' 님 '+c.date+' 취소를 되돌려 다시 배달할까요?'))return;cxBack(c,c.date);return;}
+    var def=nextDeliveryDay(today);if(def<c.date)def=c.date;
+    var w=modal('다시 받기 · '+esc(c.name),'<div class="form"><b>취소</b><div>'+esc(cxPeriod(c))+' · '+esc(c.reason)+'</div>'+
+      '<b>다시 받는 날</b><div><input type="date" id="rbFrom" value="'+def+'" style="width:auto"> <span id="rbD" class="muted"></span></div>'+
+      '<small>이 날부터 다시 배달합니다. 그 전 날까지는 취소로 남아 서명지·실적에 그대로 나옵니다. 시작일('+esc(c.date)+') 이전으로 고르면 이 취소를 통째로 지웁니다.</small></div>',
+      '<button data-c>닫기</button> <button class="main" id="rbOk">다시 받기</button>');
+    var dd=function(){var v=$('rbFrom').value;$('rbD').textContent=v?'('+dayName(v)+')'+(v<=c.date?' · 취소 전체를 지움':' · '+v+' 전날까지 취소'):'';};dd();$('rbFrom').onchange=dd;
+    w.querySelector('[data-c]').onclick=function(){w.remove();};
+    $('rbOk').onclick=function(){var v=$('rbFrom').value;if(!v){toast('날짜를 골라 주세요',true);return;}w.remove();cxBack(c,v);};
   };});
+}
+function cxBack(c,from){
+  call('취소되돌리기',S.token,c.id,from).then(function(r){S.d.cancels=r.cancels;listCancel();updDue();toast(c.name+' 님은 '+from+' ('+dayName(from)+')부터 다시 배달합니다.');});
 }
 
 /* =========================================================
@@ -1017,7 +1059,7 @@ function renderSign(){
           dates.map(function(x){return '<th>'+(+x.slice(8))+'일<small>'+dayName(x)+'</small></th>';}).join('')+'</tr>';
         part.forEach(function(t,i){
           html+='<tr><td>'+(p+i+1)+'</td><td class="nm">'+esc(t.name)+(isJodo(t)?'<br><small style="font-weight:500">조도</small>':'')+'</td>';
-          dates.forEach(function(x){var due=dueCount(t,x),cx=cancelCount(x,t.name);
+          dates.forEach(function(x){var due=dueCount(t,x),cx=cancelCount(x,t.name,due);
             html+=!due?'<td class="off"></td>':(cx>=due?'<td class="cxc">취소</td>':'<td>'+(due-cx>1?'<small style="color:#888">'+(due-cx)+'개</small>':'')+'</td>');});
           html+='</tr>';
         });
@@ -1031,7 +1073,7 @@ function renderSign(){
         '<table class="sig2"><tr><th style="width:22%">성명</th><td class="nm" style="text-align:left;padding-left:10px"><b>'+esc(t.name)+'</b></td><th style="width:18%">담당</th><td>'+esc(w)+'</td></tr>'+
         '<tr><th>주소</th><td colspan="3" style="text-align:left;padding-left:10px">'+esc(t.addr||'')+'</td></tr></table><br>'+
         '<table class="sig2"><tr><th style="width:8%">번호</th><th style="width:22%">배달일</th><th style="width:12%">개수</th><th>받는 분 서명</th><th style="width:20%">비고</th></tr>';
-      my.forEach(function(x,i){var due=dueCount(t,x),cx=cancelCount(x,t.name);
+      my.forEach(function(x,i){var due=dueCount(t,x),cx=cancelCount(x,t.name,due);
         html+='<tr><td>'+(i+1)+'</td><td>'+(+x.slice(5,7))+'/'+(+x.slice(8))+' ('+dayName(x)+')</td><td>'+(cx>=due?'-':(due-cx))+'</td><td'+(cx>=due?' class="cxc"':'')+'>'+(cx>=due?'취소':'')+'</td><td></td></tr>';});
       html+='</table><div class="foot">출력일 '+ymd(new Date())+'</div></div>';
     });});
@@ -1086,7 +1128,7 @@ function plannedCount(p,date){
   },0);
 }
 function inputRow(p,plan,added){
-  var r=S.inp,e=r.entered[p.name],ph=r.photos[p.name],la=r.last[p.name],cx=cancelCount(r.date,p.name),mn=(r.manual||{})[p.name];
+  var r=S.inp,e=r.entered[p.name],ph=r.photos[p.name],la=r.last[p.name],cx=cancelCount(r.date,p.name,plan),mn=(r.manual||{})[p.name];
   return {name:p.name,eup:p.eup,self:p.self,plan:plan,cx:cx,photo:ph||null,ent:!!e,added:!!added,
     n:e?e.n:(added?1:Math.max(0,plan-cx)),
     worker:e?e.worker:(ph&&ph.worker)||(mn&&mn.worker)||(la&&la.worker)||r.assign[p.name]||p.worker||'',
@@ -1539,7 +1581,8 @@ var Demo=(function(){
   [['동절기',['07:30','08:20','09:30','10:30','14:00','16:00','17:00']],['하절기',['07:30','08:20','09:50','10:30','12:10','15:20','17:00','18:00']]].forEach(function(s){s[1].forEach(function(t){ferry.push({season:s[0],dir:'진도항→조도',time:t,ship:'',note:''});});});
   var cancels=[],orders={},seq=1,demoIn={};
   var d0=new Date();while(['화','목','금'].indexOf(DAYS[d0.getDay()])<0)d0.setDate(d0.getDate()+1);
-  cancels.push({id:'c'+(seq++),date:ymd(d0),name:'이OO',count:1,reason:'진도군 밖 병원 진료',memo:'광주 병원',by:'관리자',at:ymd(new Date()),state:''});
+  cancels.push({id:'c'+(seq++),date:ymd(d0),end:ymd(d0),name:'이OO',count:1,reason:'진도군 밖 병원 진료',memo:'광주 병원',by:'관리자',at:ymd(new Date()),state:''});
+  cancels.push({id:'c'+(seq++),date:ymd(d0),end:'계속',name:'윤OO',count:0,reason:'입원',memo:'목포 병원, 아들이 퇴원하면 연락',by:'관리자',at:ymd(new Date()),state:''});
   function all(me){return {me:me,workers:W,targets:T,cancels:cancels,ferry:ferry,cfg:cfg,orders:orders};}
   var me=null;
   return {
@@ -1547,10 +1590,11 @@ var Demo=(function(){
     '로그인':function(n,p){me={name:n,role:n==='관리자'?'관리자':'배달'};return {token:'demo'};},
     '로그아웃':function(){return true;},
     '배달일저장':function(tk,list){DEMO_MOVES=list.map(function(m){return {from:m.from,to:m.to,memo:m.memo||'',by:m.by||'관리자',at:m.at||ymd(new Date())+' '+pad(new Date().getHours())+':'+pad(new Date().getMinutes())};}).sort(function(a,b){return a.from<b.from?-1:1;});return {moves:DEMO_MOVES};},
-    '불러오기':function(){var r=all(me||{name:'관리자',role:'관리자'});r.moves=DEMO_MOVES;r.jodoLoad=T.filter(function(t){return t.eup.indexOf('조도')>=0;}).map(function(t){return {name:t.name,eup:t.eup,days:t.days};});return r;},
+    '불러오기':function(){var r=all(me||{name:'관리자',role:'관리자'});r.moves=DEMO_MOVES;r.api=3;r.jodoLoad=T.filter(function(t){return t.eup.indexOf('조도')>=0;}).map(function(t){return {name:t.name,eup:t.eup,days:t.days};});return r;},
     '순서저장':function(tk,w,keys){orders[w]=keys;return {order:keys};},
-    '취소등록':function(tk,c){c.id='c'+(seq++);c.at=ymd(new Date());c.state='';cancels.push(c);return {cancels:cancels};},
-    '취소되돌리기':function(tk,id){cancels.forEach(function(c){if(c.id===id)c.state='복구';});return {cancels:cancels};},
+    '취소등록':function(tk,c){c.id='c'+(seq++);c.at=ymd(new Date());c.state='';c.end=c.end||'계속';c.count=+c.count||0;cancels.push(c);return {cancels:cancels};},
+    '취소되돌리기':function(tk,id,from){cancels.forEach(function(c){if(c.id!==id)return;
+      if(!from||from<=c.date)c.state='복구';else{var d=parseYmd(from);d.setDate(d.getDate()-1);c.end=ymd(d);c.done='관리자 · '+from+'부터 다시 받음';}});return {cancels:cancels};},
     '배정저장':function(tk,m){T.forEach(function(t){if(t.name in m)t.worker=m[t.name];});return {targets:T};},
     '위치채우기':function(){var f=[];T.forEach(function(t){if(!has(t)){t.lat=34.4880;t.lng=126.2650;f.push(t.name);}});return {targets:T,filled:f.length,failed:[]};},
     '배시간저장':function(tk,F){ferry=F;return {ferry:F};},
