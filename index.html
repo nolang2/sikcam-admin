@@ -184,6 +184,19 @@ table.inp td{padding:3px 5px}
 table.inp tr.off td{color:#999}
 table.inp tr.ent td:first-child{border-left:3px solid var(--sea)}
 table.inp select{padding:2px 4px}
+table.inp label.mc{display:inline-flex;align-items:center;gap:3px;cursor:pointer;white-space:nowrap}
+table.inp tr.nochk td:nth-child(7){background:#fff7e6}
+table.pp td{padding:4px 6px}
+table.pp tr.endr td{color:#999}
+table.pp tr{cursor:pointer}
+.win.wide{max-width:680px}
+.form .days label{margin-right:12px;white-space:nowrap}
+.form .days input{width:auto}
+.form .row2{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.form .row2 input,.form .row2 select{width:auto;flex:1;min-width:120px}
+.form .row2 input[type=radio],.form .row2 input[type=checkbox]{flex:none;min-width:0;width:auto;margin:0 4px 0 0}
+.form .row2 label{display:inline-flex;align-items:center;margin-right:14px;white-space:nowrap}
+.form small{color:var(--sub);grid-column:2}
 .tabs{display:flex;gap:2px;margin:6px 0 0;border-bottom:2px solid var(--top)}
 .tabs button{border-radius:3px 3px 0 0;border-bottom:none}
 .tabs button.on{background:var(--top);color:#fff;border-color:var(--top)}
@@ -241,6 +254,7 @@ body.portrait-print{}
       <button data-p="cancel">도시락 취소</button>
       <button data-p="sign">서명지 출력</button>
       <button data-p="stats" class="adminOnly">실적·청구</button>
+      <button data-p="people" class="adminOnly">대상자 관리</button>
       <button data-p="admin" class="adminOnly">관리</button>
     </nav>
     <div class="org" id="orgName"></div>
@@ -282,14 +296,20 @@ function isJodo(t){var key=(S.d.cfg['조도읍면']||'조도');return String(t.e
 var API_URL = 'https://script.google.com/macros/s/AKfycbzVLLHrOvt3UNbd3yc1sV7hqjr1pVR8grUG8M_NIJxw4q3Jrn0Ab-5JLIxlfJJfEWKKrA/exec';   // ← GitHub Pages에 올릴 때 Apps Script 웹 앱 주소(/exec)를 넣으세요
 var GAS = (typeof google!=='undefined'&&google.script&&google.script.run);
 var DEMO = !GAS && !API_URL;
+/* 서버 요청마다 걸린 시간 (관리 → 속도 기록) */
+var PERF=[];
+function perf(fn,t0,ms){
+  var t=Date.now()-t0;PERF.unshift({fn:fn,t:t,ms:ms==null?null:+ms,at:new Date()});if(PERF.length>40)PERF.length=40;
+  try{console.log('[속도] '+fn+' '+(t/1000).toFixed(1)+'초'+(ms!=null?' (서버 '+(ms/1000).toFixed(1)+'초)':''));}catch(e){}
+}
 function api(fn){
-  var args=[].slice.call(arguments,1);
+  var args=[].slice.call(arguments,1),t0=Date.now();
   return new Promise(function(res,rej){
     if(DEMO){try{res(Demo[fn].apply(null,args));}catch(e){rej(e);}return;}
-    if(GAS){google.script.run.withSuccessHandler(res).withFailureHandler(function(e){rej(e);})[fn].apply(null,args);return;}
+    if(GAS){google.script.run.withSuccessHandler(function(r){perf(fn,t0);res(r);}).withFailureHandler(function(e){rej(e);})[fn].apply(null,args);return;}
     fetch(API_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({fn:fn,args:args}),redirect:'follow'})
       .then(function(r){return r.json();})
-      .then(function(j){if(j&&j.error)rej(new Error(j.error));else res(j.r);})
+      .then(function(j){perf(fn,t0,j&&j.ms);if(j&&j.error)rej(new Error(j.error));else res(j.r);})
       .catch(function(){rej(new Error('서버와 연결하지 못했습니다. 인터넷 연결을 확인해 주세요.'));});
   });
 }
@@ -299,34 +319,42 @@ function call(fn){
 }
 
 /* ---------- 로그인 ---------- */
+function fillNames(ws){
+  var cur=$('lgName').value,o='<option value="">이름 선택</option>';
+  ws.forEach(function(n){o+='<option>'+esc(n)+'</option>';});
+  o+='<option value="관리자">관리자</option>';
+  $('lgName').innerHTML=o;
+  if(cur)$('lgName').value=cur;
+  else try{var last=localStorage.getItem('sikcam_admin_last');if(last)$('lgName').value=last;}catch(e){}
+}
 function showLogin(){
   $('login').classList.remove('hide');$('app').classList.add('hide');
+  // 지난번 이름 목록을 먼저 보여 주고, 서버 목록은 뒤에서 받아 바꿈
+  var c=null;try{c=JSON.parse(localStorage.getItem('sikcam_admin_names')||'null');}catch(e){}
+  if(c&&c.length)fillNames(c);
   api('이름목록').then(function(r){
-    var o='<option value="">이름 선택</option>';
-    r.workers.forEach(function(n){o+='<option>'+esc(n)+'</option>';});
-    o+='<option value="관리자">관리자</option>';
-    $('lgName').innerHTML=o;
-    try{var last=localStorage.getItem('sikcam_admin_last');if(last)$('lgName').value=last;}catch(e){}
-  }).catch(function(e){toast((e&&e.message)||'명단을 불러오지 못했습니다',true);});
+    try{localStorage.setItem('sikcam_admin_names',JSON.stringify(r.workers));}catch(e){}
+    fillNames(r.workers);
+  }).catch(function(e){if(!(c&&c.length))toast((e&&e.message)||'명단을 불러오지 못했습니다',true);});
 }
 $('lgBtn').onclick=function(){
   var n=$('lgName').value,p=$('lgPin').value.trim();
   if(!n||!p){toast('이름과 PIN을 넣어 주세요',true);return;}
-  call('로그인',n,p).then(function(r){
-    S.token=r.token;try{sessionStorage.setItem('sikcam_admin_tk',r.token);localStorage.setItem('sikcam_admin_last',n);}catch(e){}
-    $('lgPin').value='';start();
+  call('로그인',n,p,true).then(function(r){   // true: 로그인하면서 자료도 같이 받음
+    S.token=r.token;try{localStorage.setItem('sikcam_admin_tk',r.token);sessionStorage.removeItem('sikcam_admin_tk');localStorage.setItem('sikcam_admin_last',n);}catch(e){}
+    $('lgPin').value='';start(r.data);
   });
 };
 $('lgPin').onkeydown=function(e){if(e.key==='Enter')$('lgBtn').click();};
 function doLogout(){
   if(S.token&&!DEMO)api('로그아웃',S.token).catch(function(){});
-  S.token=null;try{sessionStorage.removeItem('sikcam_admin_tk');}catch(e){}
+  S.token=null;try{sessionStorage.removeItem('sikcam_admin_tk');localStorage.removeItem('sikcam_admin_tk');}catch(e){}
   showLogin();
 }
 $('logout').onclick=function(){if(S.dirty===true&&!confirm('저장하지 않은 순서가 있습니다. 나갈까요?'))return;doLogout();};
 
-function start(){
-  return call('불러오기',S.token).then(function(d){
+function start(pre){
+  return (pre?Promise.resolve(pre):call('불러오기',S.token)).then(function(d){
     S.d=d;S.me=d.me;
     $('login').classList.add('hide');$('app').classList.remove('hide');
     $('demoBar').classList.toggle('hide',!DEMO);
@@ -355,7 +383,7 @@ function go(p){
   var m=$('main');m.className=(p==='map'||p==='status')?'mapMain':'';
   if(S.map){try{S.map.remove();}catch(e){}S.map=null;}
   $('side').classList.toggle('hide',p!=='map'&&p!=='status');
-  if(p==='map')pageMap();else if(p==='status')pageStatus();else if(p==='cancel')pageCancel();else if(p==='input')pageInput();else if(p==='stats')pageStats();else if(p==='sign')pageSign();else if(p==='admin')pageAdmin();
+  if(p==='map')pageMap();else if(p==='status')pageStatus();else if(p==='cancel')pageCancel();else if(p==='input')pageInput();else if(p==='stats')pageStats();else if(p==='sign')pageSign();else if(p==='people')pagePeople();else if(p==='admin')pageAdmin();
 }
 
 /* =========================================================
@@ -767,7 +795,7 @@ function statusData(){
     var land,cx;
     if(w){var L=stopsFor(date,w);land=L.stops.filter(function(x){return x.kind==='land';}).map(function(x){return x.o;});cx=L.cx;}
     else{land=dayList(date,'').land.filter(function(o){return W.indexOf(o.t.worker)<0;});cx=[];}
-    var items=land.map(function(o){var rs=byName[o.t.name]||[];return {o:o,t:o.t,rec:rs[0]||null,n:rs.length};});
+    var items=land.map(function(o){var rs=byName[o.t.name]||[],ph=rs.filter(function(r){return r.mode!=='수기';});return {o:o,t:o.t,rec:ph[0]||rs[0]||null,n:ph.length};});
     var extra=recs.filter(function(r){return !planned[r.name]&&(w?r.worker===w:W.indexOf(r.worker)<0);});
     if(items.length||cx.length||extra.length)gs.push({w:w,items:items,cx:cx,extra:extra});
   });
@@ -789,12 +817,13 @@ function renderStatus(){
     if(multi)h+='<div class="grp" data-w="'+esc(g.w)+'"><i style="background:'+wColor(g.w)+'"></i><b>'+esc(g.w||'담당 없음')+'</b><span class="muted">'+gd+' / '+g.items.length+(g.w?' ›':'')+'</span></div>';
     g.items.forEach(function(it,i){
       var r=it.rec,sub;
-      if(r)sub='✓ '+esc(r.time||'')+(r.worker&&r.worker!==g.w?' · 기록 '+esc(r.worker):'')+(it.n>1?' · 사진 '+it.n+'장':'')+(r.photo?' · <a href="'+esc(r.photo)+'" target="_blank">사진 보기</a>':'');
+      if(r&&r.mode==='수기')sub='✓ 수기 확인'+(r.by?' ('+esc(r.by)+')':'')+(r.worker&&r.worker!==g.w?' · '+esc(r.worker):'');
+      else if(r)sub='✓ '+esc(r.time||'')+(r.worker&&r.worker!==g.w?' · 기록 '+esc(r.worker):'')+(it.n>1?' · 사진 '+it.n+'장':'')+(r.photo?' · <a href="'+esc(r.photo)+'" target="_blank">사진 보기</a>':'');
       else sub='아직 기록 없음 · '+esc(it.t.addr||'');
       h+='<li class="'+(r?'done':'todo')+'" data-n="'+esc(it.t.name)+'"><div class="no">'+(r?'✓':(i+1))+'</div><div class="tx"><b>'+esc(it.t.name)+(it.o.left>1?' <span class="tag">'+it.o.left+'개</span>':'')+'</b><span>'+sub+'</span></div></li>';
     });
     g.cx.forEach(function(o){h+='<li class="cx"><div class="no">✕</div><div class="tx"><b>'+esc(o.t.name)+'</b><span>도시락 취소 '+o.cx+'개</span></div></li>';});
-    g.extra.forEach(function(r){h+='<li class="extra" data-n="'+esc(r.name)+'"><div class="no">+</div><div class="tx"><b>'+esc(r.name)+' <span class="tag">예정 밖</span></b><span>'+esc(r.time)+' · 기록 '+esc(r.worker||'')+(r.photo?' · <a href="'+esc(r.photo)+'" target="_blank">사진 보기</a>':'')+'</span></div></li>';});
+    g.extra.forEach(function(r){h+='<li class="extra" data-n="'+esc(r.name)+'"><div class="no">+</div><div class="tx"><b>'+esc(r.name)+' <span class="tag">예정 밖</span></b><span>'+(r.mode==='수기'?'수기 확인':esc(r.time))+' · 기록 '+esc(r.worker||'')+(r.photo?' · <a href="'+esc(r.photo)+'" target="_blank">사진 보기</a>':'')+'</span></div></li>';});
   });
   $('sList').innerHTML=h||'<div class="empty">이 날 배달 예정과 기록이 없습니다.</div>';
   [].forEach.call($('sList').querySelectorAll('.grp'),function(el){el.onclick=function(){var w=el.getAttribute('data-w');if(!w)return;S.sworker=w;if($('sWorker'))$('sWorker').value=w;renderStatus();drawMap();};});
@@ -806,7 +835,7 @@ function drawStatus(){
   statusData().forEach(function(g){
     g.items.forEach(function(it,i){
       var r=it.rec,p=has(it.t)?it.t:(r&&has(r)?r:null);if(!p)return;
-      var pop='<b>'+esc(it.t.name)+'</b> · '+esc(g.w||'담당 없음')+'<br>'+esc(it.t.addr||'')+'<br>'+(r?'✓ '+esc(r.time)+' 배달 ('+esc(r.worker)+')'+(r.photo?'<br><a href="'+esc(r.photo)+'" target="_blank">사진 보기</a>':''):'아직 기록 없음');
+      var pop='<b>'+esc(it.t.name)+'</b> · '+esc(g.w||'담당 없음')+'<br>'+esc(it.t.addr||'')+'<br>'+(r?'✓ '+(r.mode==='수기'?'수기 확인':esc(r.time))+' 배달 ('+esc(r.worker)+')'+(r.photo?'<br><a href="'+esc(r.photo)+'" target="_blank">사진 보기</a>':''):'아직 기록 없음');
       M.marker(p.lat,p.lng,pinHtml(r?'done':'todo',r?'✓':(i+1)),24,pop,r?10:20);b.push([p.lat,p.lng]);
     });
     g.cx.forEach(function(o){if(has(o.t)){M.marker(o.t.lat,o.t.lng,pinHtml('cx','✕'),22,'<b>'+esc(o.t.name)+'</b><br>도시락 취소',2);b.push([o.t.lat,o.t.lng]);}});
@@ -939,9 +968,10 @@ function renderSign(){
 function pageInput(){
   if(!S.idate)S.idate=ymd(new Date());
   $('main').innerHTML='<div class="ttl"><h3>도시락 입력</h3><span class="sp"></span>'+
-    '<input type="date" id="iDate" value="'+S.idate+'"> <button id="iPhoto">📷 식사캠 사진으로 채우기</button> <button class="main" id="iSave">제공내역에 저장</button></div>'+
+    '<input type="date" id="iDate" value="'+S.idate+'"> <button id="iPhoto">📷 식사캠 사진으로 채우기</button> <button id="iHold">💳 카드 보류 목록</button> <button class="main" id="iSave">제공내역에 저장</button></div>'+
     '<div id="iInfo" class="sum" style="max-width:900px">불러오는 중…</div>'+
-    '<div class="tools"><input id="iFind" placeholder="이름·읍면·배달인력 검색"> <select id="iShow"><option value="">전체</option><option value="on">제공</option><option value="off">미제공</option><option value="nop">예정인데 사진 없음</option></select>'+
+    '<div class="tools"><input id="iFind" placeholder="이름·읍면·배달인력 검색"> <select id="iShow"><option value="">전체</option><option value="on">제공</option><option value="off">미제공</option><option value="nop">예정인데 사진 없음</option><option value="nochk">제공인데 확인 안 됨</option><option value="man">수기 확인</option></select>'+
+    ' <select id="iMw"><option value="">배달인력 고르기</option></select> <button id="iMb" title="고른 배달인력이 맡은 「제공」 줄 중 사진이 없는 분을 모두 수기 확인으로 표시">✍ 수기 완료로 표시</button>'+
     '<span class="sp"></span><input id="iAdd" list="iAll" placeholder="명단에서 이름 추가" style="width:150px"><datalist id="iAll"></datalist> <button id="iAddB">+ 추가</button></div>'+
     '<div id="iTbl"></div>';
   $('iDate').onchange=function(){S.idate=this.value;loadInput();};
@@ -952,7 +982,17 @@ function pageInput(){
     if(S.irows.some(function(r){return r.name===nm;})){toast('이미 목록에 있습니다.');return;}
     S.irows.push(inputRow(p,0,true));$('iAdd').value='';renderInput();};
   $('iSave').onclick=saveInput;
+  $('iHold').onclick=holdList;
+  $('iMb').onclick=function(){var w=$('iMw').value,n=0;if(!w){toast('배달인력을 골라 주세요.',true);return;}
+    S.irows.forEach(function(r){if(r.worker===w&&r.n&&!r.photo&&!r.manual){r.manual=1;n++;}});
+    renderInput();toast(w+' 님 '+n+'명을 수기 완료로 표시했습니다. 저장해야 기록됩니다.');};
   loadInput();
+}
+/** 바우처(카드결제) 기본값: 명단에 바우처가 적혀 있으면 그것, 없으면 지난 기록 */
+function cardDefault(p,date,la){
+  if(p&&p.voucher===1)return (!p.vstart||p.vstart<=date)?1:0;
+  if(p&&p.voucher===0)return 0;
+  return la?la.card:0;
 }
 function isJodoName(eup){return String(eup||'').indexOf(String((S.d.cfg['조도읍면']||'조도')).replace('면',''))>=0;}
 function plannedCount(p,date){
@@ -964,11 +1004,12 @@ function plannedCount(p,date){
   return (dn==='화'||dn==='목'||dn==='금')?p.days[dn]:0;
 }
 function inputRow(p,plan,added){
-  var r=S.inp,e=r.entered[p.name],ph=r.photos[p.name],la=r.last[p.name],cx=cancelCount(r.date,p.name);
+  var r=S.inp,e=r.entered[p.name],ph=r.photos[p.name],la=r.last[p.name],cx=cancelCount(r.date,p.name),mn=(r.manual||{})[p.name];
   return {name:p.name,eup:p.eup,self:p.self,plan:plan,cx:cx,photo:ph||null,ent:!!e,added:!!added,
     n:e?e.n:(added?1:Math.max(0,plan-cx)),
-    worker:e?e.worker:(ph&&ph.worker)||(la&&la.worker)||r.assign[p.name]||p.worker||'',
-    card:e?e.card:(la?la.card:0)};
+    worker:e?e.worker:(ph&&ph.worker)||(mn&&mn.worker)||(la&&la.worker)||r.assign[p.name]||p.worker||'',
+    card:e?e.card:cardDefault(p,r.date,la),voucher:p.voucher,manual:mn?1:0,mInfo:mn||null,
+    hold:(r.holds||{})[p.name]==='보류'?1:0,holdPaid:(r.holds||{})[p.name]==='결제함'?1:0};
 }
 function loadInput(){
   var date=S.idate;
@@ -976,45 +1017,76 @@ function loadInput(){
     if(S.page!=='input'||S.idate!==date)return;
     S.inp=r;var rows=[],seen={};
     r.people.forEach(function(p){var plan=plannedCount(p,date);if(plan||r.entered[p.name]||r.photos[p.name]){rows.push(inputRow(p,plan));seen[p.name]=1;}});
-    Object.keys(r.entered).forEach(function(n){if(!seen[n])rows.push({name:n,eup:'',plan:0,cx:0,photo:r.photos[n]||null,ent:true,n:r.entered[n].n,worker:r.entered[n].worker,card:r.entered[n].card,unknown:true});});
+    Object.keys(r.entered).forEach(function(n){if(!seen[n])rows.push({name:n,eup:'',plan:0,cx:0,photo:r.photos[n]||null,ent:true,n:r.entered[n].n,worker:r.entered[n].worker,card:r.entered[n].card,unknown:true,manual:(r.manual||{})[n]?1:0,mInfo:(r.manual||{})[n]||null,hold:(r.holds||{})[n]==='보류'?1:0,holdPaid:(r.holds||{})[n]==='결제함'?1:0});});
     rows.sort(function(a,b){return (a.worker||'힣')<(b.worker||'힣')?-1:(a.worker||'힣')>(b.worker||'힣')?1:(a.eup<b.eup?-1:a.eup>b.eup?1:(a.name<b.name?-1:1));});
     S.irows=rows;
+    $('iHold').textContent='💳 카드 보류 목록'+(r.holdPending?' ('+r.holdPending+')':'');
     $('iAll').innerHTML=r.people.filter(function(p){return !p.end;}).map(function(p){return '<option value="'+esc(p.name)+'">'+esc(p.eup)+'</option>';}).join('');
+    var mw=$('iMw').value;$('iMw').innerHTML='<option value="">배달인력 고르기</option>'+r.workers.map(function(w){return '<option'+(w===mw?' selected':'')+'>'+esc(w)+'</option>';}).join('');
     renderInput();
   });
 }
 function renderInput(){
   var r=S.inp,rows=S.irows||[];if(!r)return;
-  var dn=dayName(r.date),on=0,meals=0,card=0,plan=0,noPh=0;
-  rows.forEach(function(x){if(x.plan)plan++;if(x.n){on++;meals+=x.n;if(x.card)card+=x.n;}if(x.plan&&!x.photo)noPh++;});
+  var dn=dayName(r.date),on=0,meals=0,card=0,plan=0,noPh=0,cPh=0,cMan=0,hold=0;
+  rows.forEach(function(x){if(x.plan)plan++;if(x.n){on++;meals+=x.n;if(x.card){card+=x.n;if(x.hold)hold+=x.n;}if(x.photo)cPh++;else if(x.manual)cMan++;}if(x.plan&&!x.photo)noPh++;});
   $('iInfo').innerHTML='<b>'+esc(r.date)+' ('+dn+')</b>'+(['화','목','금'].indexOf(dn)<0?' · 배달 요일이 아닙니다':'')+
-    '<br>예정 '+plan+'명 · 제공 <b>'+on+'명 '+meals+'식</b> (카드 '+card+'식 · 진도군 '+(meals-card)+'식)'+(noPh?' · 예정인데 식사캠 사진 없음 '+noPh+'명':'')+
+    '<br>예정 '+plan+'명 · 제공 <b>'+on+'명 '+meals+'식</b> (카드 '+card+'식'+(hold?' 중 <span style="color:var(--cur)">결제 보류 '+hold+'식</span>':'')+' · 진도군 '+(meals-card)+'식)'+
+    '<br>배달 확인: 식사캠 사진 '+cPh+'명 · 수기 '+cMan+'명'+(on-cPh-cMan?' · <span style="color:var(--cur)">확인 안 됨 '+(on-cPh-cMan)+'명</span>':'')+
     (r.enteredRows?'<br><span style="color:var(--cur)">이 날짜는 「제공내역」에 이미 '+r.enteredRows+'줄 있습니다. 저장하면 이 날짜 기록을 지금 화면 내용으로 바꿉니다.</span>':'<br><span class="muted">아직 「제공내역」에 이 날짜 기록이 없습니다.</span>');
   var q=$('iFind').value.trim(),f=$('iShow').value;
   var wOpt=function(v){var ws=r.workers.slice();if(v&&ws.indexOf(v)<0)ws.unshift(v);return '<option value="">(없음)</option>'+ws.map(function(w){return '<option'+(w===v?' selected':'')+'>'+esc(w)+'</option>';}).join('');};
-  var h='<table class="list inp"><tr><th>성명</th><th>읍면</th><th>예정</th><th>제공</th><th>배달인력</th><th>카드결제<br><small>(바우처)</small></th><th>식사캠 사진</th><th>비고</th></tr>';
+  var h='<table class="list inp"><tr><th>성명</th><th>읍면</th><th>예정</th><th>제공</th><th>배달인력</th><th>카드결제<br><small>(바우처)</small></th><th>배달 확인<br><small>사진 · 수기</small></th><th>비고</th></tr>';
   rows.forEach(function(x,i){
     if(q&&(x.name+' '+x.eup+' '+x.worker).indexOf(q)<0)return;
-    if(f==='on'&&!x.n||f==='off'&&x.n||f==='nop'&&!(x.plan&&!x.photo))return;
+    if(f==='on'&&!x.n||f==='off'&&x.n||f==='nop'&&!(x.plan&&!x.photo)||f==='nochk'&&!(x.n&&!x.photo&&!x.manual)||f==='man'&&!(x.manual&&!x.photo))return;
     var nOpt=[0,1,2,3].map(function(k){return '<option value="'+k+'"'+(k===x.n?' selected':'')+'>'+(k?k+'식':'미제공')+'</option>';}).join('');
-    h+='<tr class="'+(x.n?'':'off')+(x.ent?' ent':'')+'"><td class="l"><b>'+esc(x.name)+'</b>'+(x.self?' <span class="tag">자부담</span>':'')+'</td><td>'+esc(x.eup)+'</td><td>'+(x.plan||'-')+'</td>'+
+    var chk=x.photo?'<span class="tag ok">📷 '+esc(x.photo.time)+' '+esc(x.photo.worker)+'</span>':
+      x.n?'<label class="mc" title="식사캠을 쓰지 않는 배달인력이 배달을 마쳤다고 알려 온 경우"><input type="checkbox" data-m="'+i+'"'+(x.manual?' checked':'')+'> 수기</label>'+(x.manual&&x.mInfo&&x.mInfo.by?' <small class="muted">'+esc(x.mInfo.by)+'</small>':''):'<span class="muted">-</span>';
+    h+='<tr class="'+(x.n?'':'off')+(x.ent?' ent':'')+(x.n&&!x.photo&&!x.manual?' nochk':'')+'"><td class="l"><b>'+esc(x.name)+'</b>'+(x.self?' <span class="tag">자부담</span>':'')+(x.voucher===1?' <span class="tag sea">바우처</span>':'')+'</td><td>'+esc(x.eup)+'</td><td>'+(x.plan||'-')+'</td>'+
       '<td><select data-n="'+i+'">'+nOpt+'</select></td><td><select data-w="'+i+'">'+wOpt(x.worker)+'</select></td>'+
-      '<td><input type="checkbox" data-c="'+i+'"'+(x.card?' checked':'')+'></td>'+
-      '<td>'+(x.photo?'<span class="tag ok">✓ '+esc(x.photo.time)+' '+esc(x.photo.worker)+'</span>':'')+'</td>'+
+      '<td><select data-c="'+i+'"'+(x.card&&x.hold?' style="color:var(--cur);font-weight:700"':'')+'><option value="0">진도군</option><option value="1"'+(x.card&&!x.hold?' selected':'')+'>카드</option><option value="2"'+(x.card&&x.hold?' selected':'')+'>카드 보류</option></select>'+
+        (x.holdPaid?' <span class="tag ok" title="보류했다가 나중에 카드 결제함">보류→결제함</span>':'')+'</td>'+
+      '<td>'+chk+'</td>'+
       '<td class="l">'+(x.cx?'<span class="tag no">취소 '+x.cx+'</span> ':'')+(x.ent?'<span class="tag sea">입력됨</span> ':'')+(x.added?'<span class="tag">추가</span> ':'')+(x.unknown?'<span class="tag no">명단에 없음</span>':'')+'</td></tr>';
   });
   $('iTbl').innerHTML=h+'</table>';
   [].forEach.call($('iTbl').querySelectorAll('select[data-n]'),function(el){el.onchange=function(){S.irows[+el.getAttribute('data-n')].n=+el.value;renderInput();};});
   [].forEach.call($('iTbl').querySelectorAll('select[data-w]'),function(el){el.onchange=function(){S.irows[+el.getAttribute('data-w')].worker=el.value;};});
-  [].forEach.call($('iTbl').querySelectorAll('input[data-c]'),function(el){el.onchange=function(){S.irows[+el.getAttribute('data-c')].card=el.checked?1:0;renderInput();};});
+  [].forEach.call($('iTbl').querySelectorAll('select[data-c]'),function(el){el.onchange=function(){var x=S.irows[+el.getAttribute('data-c')],v=+el.value;x.card=v>0?1:0;x.hold=v===2?1:0;renderInput();};});
+  [].forEach.call($('iTbl').querySelectorAll('input[data-m]'),function(el){el.onchange=function(){S.irows[+el.getAttribute('data-m')].manual=el.checked?1:0;renderInput();};});
 }
 function saveInput(){
   var r=S.inp;if(!r)return;
-  var list=S.irows.filter(function(x){return x.n>0;}).map(function(x){return {name:x.name,n:x.n,worker:x.worker,card:x.card};});
-  var noW=list.filter(function(x){return !x.worker;}).length,meals=list.reduce(function(a,x){return a+x.n;},0);
-  var msg=r.date+' ('+dayName(r.date)+') '+list.length+'명 '+meals+'식을 「제공내역」에 저장합니다.'+(r.enteredRows?'\n이 날짜에 있던 '+r.enteredRows+'줄은 지우고 바꿉니다.':'')+(noW?'\n배달인력이 빈 분이 '+noW+'명 있습니다.':'')+'\n저장할까요?';
+  var list=S.irows.filter(function(x){return x.n>0;}).map(function(x){return {name:x.name,n:x.n,worker:x.worker,card:x.card,manual:x.manual&&!x.photo?1:0,hold:x.card&&x.hold?1:0};});
+  var noW=list.filter(function(x){return !x.worker;}).length,meals=list.reduce(function(a,x){return a+x.n;},0),man=list.filter(function(x){return x.manual;}).length,hd=list.filter(function(x){return x.hold;}).length;
+  var msg=r.date+' ('+dayName(r.date)+') '+list.length+'명 '+meals+'식을 「제공내역」에 저장합니다.'+(man?'\n수기 배달 확인 '+man+'명도 함께 기록합니다.':'')+(hd?'\n카드 결제 보류 '+hd+'명을 보류 목록에 올립니다.':'')+(r.enteredRows?'\n이 날짜에 있던 '+r.enteredRows+'줄은 지우고 바꿉니다.':'')+(noW?'\n배달인력이 빈 분이 '+noW+'명 있습니다.':'')+'\n저장할까요?';
   if(!confirm(msg))return;
-  call('입력저장',S.token,r.date,list).then(function(x){toast('저장했습니다. (지운 줄 '+x.removed+' · 새 줄 '+x.added+')');loadInput();});
+  call('입력저장',S.token,r.date,list).then(function(x){toast('저장했습니다. (지운 줄 '+x.removed+' · 새 줄 '+x.added+(x.manual!=null?' · 수기 확인 '+x.manual+'명':'')+(x.hold?' · 카드 보류 '+x.hold+'명':'')+')');loadInput();});
+}
+/* 카드 결제 보류 목록: 나중에 카드로 결제하면 「결제 완료」 */
+function holdList(){
+  call('보류목록',S.token).then(function(r){
+    var m=document.createElement('div');m.className='modal';
+    var draw=function(list){
+      var pend=list.filter(function(x){return x.state==='보류';}),paid=list.filter(function(x){return x.state!=='보류';}).slice(0,30);
+      var row=function(x){return '<tr><td>'+esc(x.date)+' ('+dayName(x.date)+')</td><td class="l"><b>'+esc(x.name)+'</b></td><td>'+x.n+'식</td><td>'+esc(x.worker)+'</td>'+
+        (x.state==='보류'?'<td class="muted">'+esc(x.at)+' '+esc(x.by)+'</td><td><button class="main" data-p="1" data-d="'+esc(x.date)+'" data-n="'+esc(x.name)+'">결제 완료</button></td>'
+          :'<td class="muted">'+esc(x.paidAt)+' '+esc(x.paidBy)+'</td><td><button data-p="0" data-d="'+esc(x.date)+'" data-n="'+esc(x.name)+'">되돌리기</button></td>')+'</tr>';};
+      var tot=pend.reduce(function(a,x){return a+x.n;},0);
+      m.querySelector('.wb').innerHTML='<p>아직 카드 결제 안 된 것: <b>'+pend.length+'건 '+tot+'식</b></p>'+
+        (pend.length?'<table class="list"><tr><th>날짜</th><th>성명</th><th>식수</th><th>배달인력</th><th>보류 등록</th><th></th></tr>'+pend.map(row).join('')+'</table>':'<div class="empty">보류된 결제가 없습니다.</div>')+
+        (paid.length?'<h4 style="margin:16px 0 6px">결제 완료 (최근 30건)</h4><table class="list"><tr><th>날짜</th><th>성명</th><th>식수</th><th>배달인력</th><th>결제 처리</th><th></th></tr>'+paid.map(row).join('')+'</table>':'')+
+        '<p class="muted" style="margin-top:10px">보류해도 「제공내역」에는 카드결제(바우처)로 들어가 진도군 청구에서 빠집니다. 카드로 결제한 뒤 「결제 완료」를 누르세요.</p>';
+      [].forEach.call(m.querySelectorAll('button[data-p]'),function(b){b.onclick=function(){
+        call('보류처리',S.token,b.getAttribute('data-d'),b.getAttribute('data-n'),b.getAttribute('data-p')==='1').then(function(x){draw(x.list);
+          var k=x.list.filter(function(y){return y.state==='보류';}).length;if($('iHold'))$('iHold').textContent='💳 카드 보류 목록'+(k?' ('+k+')':'');});};});
+    };
+    m.innerHTML='<div class="win wide"><div class="wh">카드 결제 보류 목록<button data-x>✕</button></div><div class="wb"></div><div class="wf"><button data-x>닫기</button></div></div>';
+    document.body.appendChild(m);
+    [].forEach.call(m.querySelectorAll('[data-x]'),function(b){b.onclick=function(){m.remove();if(S.page==='input')loadInput();};});
+    draw(r.list);
+  });
 }
 
 /* =========================================================
@@ -1125,11 +1197,21 @@ function renderStats(){
    ========================================================= */
 function pageAdmin(){
   $('main').innerHTML='<div class="ttl"><h3>관리</h3></div>'+
-    '<div class="tools"><button data-t="as" class="main">담당 배정·위치</button><button data-t="fe">배 시간</button><button data-t="cf">설정</button></div><div id="adm"></div>';
+    '<div class="tools"><button data-t="as" class="main">담당 배정·위치</button><button data-t="fe">배 시간</button><button data-t="cf">설정</button><button data-t="pf">속도 기록</button></div><div id="adm"></div>';
   [].forEach.call($('main').querySelectorAll('.tools button'),function(b){b.onclick=function(){[].forEach.call($('main').querySelectorAll('.tools button'),function(x){x.classList.toggle('main',x===b);});admTab(b.getAttribute('data-t'));};});
   admTab('as');
 }
-function admTab(t){if(t==='as')admAssign();else if(t==='fe')admFerry();else admCfg();}
+function admTab(t){if(t==='as')admAssign();else if(t==='fe')admFerry();else if(t==='pf')admPerf();else admCfg();}
+function admPerf(){
+  var h='<div class="box"><h4>속도 기록 <span class="muted" style="font-weight:500">(이 기기에서 이번에 연 뒤 서버 요청, 최근 40개)</span></h4>';
+  if(!PERF.length)h+='<div class="empty">아직 기록이 없습니다.</div>';
+  else{h+='<table class="list"><tr><th>시각</th><th>요청</th><th>전체</th><th>서버 처리</th><th>오가는 시간</th></tr>';
+    PERF.forEach(function(p){var f=function(ms){return ms==null?'-':(ms/1000).toFixed(1)+'초';};
+      h+='<tr><td>'+pad(p.at.getHours())+':'+pad(p.at.getMinutes())+':'+pad(p.at.getSeconds())+'</td><td class="l">'+esc(p.fn)+'</td><td><b>'+f(p.t)+'</b></td><td>'+f(p.ms)+'</td><td>'+(p.ms==null?'-':f(p.t-p.ms))+'</td></tr>';});
+    h+='</table>';}
+  h+='</div><div class="hint">「서버 처리」는 구글 시트를 읽고 쓰는 데 걸린 시간, 「오가는 시간」은 인터넷으로 구글 서버까지 다녀오는 시간입니다. 느릴 때 이 표를 캡처해 보내 주시면 어디가 느린지 바로 알 수 있습니다.</div>';
+  $('adm').innerHTML=h;
+}
 function admAssign(){
   var d=S.d,wOpt=function(v){return '<option value="">(없음)</option>'+d.workers.map(function(w){return '<option'+(w===v?' selected':'')+'>'+esc(w)+'</option>';}).join('');};
   var noW=d.targets.filter(function(t){return !t.worker;}).length,noP=d.targets.filter(function(t){return !has(t);}).length;
@@ -1195,6 +1277,93 @@ function admCfg(){
 }
 
 /* =========================================================
+   대상자 관리 (관리자) — 원본은 식사GO 「대상자 명단」
+   저장하면 식사캠 「대상자」 탭(지도·식사캠 앱이 쓰는 명단)도 같이 맞춰짐
+   ========================================================= */
+var KINDS=['기초생활수급자','차상위','기초연금'];
+var END_WHY=['사망','요양원·시설 입소','장기 입원','본인·가족 거절','전출(이사)','기타'];
+function age(b){if(!/^\d{4}-\d{2}-\d{2}$/.test(b||''))return '';var t=new Date(),a=t.getFullYear()-(+b.slice(0,4));if(ymd(t).slice(5)<b.slice(5))a--;return a;}
+function daysTxt(d){return ['화','목','금'].filter(function(k){return d&&d[k];}).join('·')||'-';}
+function pagePeople(){
+  $('main').innerHTML='<div class="ttl"><h3>대상자 관리</h3><span class="muted">원본: 식사GO 「대상자 명단」</span><span class="sp"></span><button class="main" id="pNew">+ 새 대상자</button></div>'+
+    '<div class="tools"><input id="pFind" placeholder="이름·주소·읍면·연락처 검색" style="width:220px"> '+
+    '<select id="pShow"><option value="on">이용 중</option><option value="end">종결</option><option value="">전체</option><option value="v">바우처 대상</option><option value="nw">배달담당 없음</option><option value="cam">식사캠 명단과 다름</option></select>'+
+    '<span class="sp"></span><span id="pCnt" class="muted"></span></div><div id="pTbl"><div class="empty">불러오는 중…</div></div>'+
+    '<div class="hint">· 저장하면 식사GO 「대상자 명단」에 바로 적히고, 식사캠 「대상자」 탭(배달 지도·식사캠 앱 명단)도 같이 맞춰집니다. 종결하면 식사캠 명단에서 빠집니다.<br>'+
+    '· 자부담여부·읍면·번호·주간 횟수는 시트 수식이 채웁니다 (기초연금이면 자부담).<br>'+
+    '· 「바우처」를 「예」로 두면 「도시락 입력」에서 카드결제가 기본으로 표시됩니다. 비워 두면 지난 기록을 따릅니다.<br>'+
+    '· 「제공내역」에 기록이 있는 분은 이름을 바꿀 수 없습니다 (청구 기록과 이어지는 열쇠라서). 바꿔야 하면 시트에서 직접 고쳐 주세요.</div>';
+  $('pFind').oninput=renderPeople;$('pShow').onchange=renderPeople;
+  $('pNew').onclick=function(){personForm(null);};
+  loadPeople();
+}
+function loadPeople(){call('대상자목록',S.token).then(function(r){S.pp=r;if(S.page==='people')renderPeople();});}
+function camDiff(p){return (!p.end&&!p.inCam)||(p.end&&p.inCam);}
+function renderPeople(){
+  var r=S.pp;if(!r||!$('pTbl'))return;
+  var q=$('pFind').value.trim(),f=$('pShow').value,n=0;
+  var on=r.people.filter(function(p){return !p.end;}).length;
+  var rows=r.people.filter(function(p){
+    if(f==='on'&&p.end||f==='end'&&!p.end||f==='v'&&p.voucher!==1||f==='nw'&&(p.end||p.assign)||f==='cam'&&!camDiff(p))return false;
+    if(q&&(p.name+' '+p.addr+' '+p.eup+' '+p.phone+' '+p.guard).indexOf(q)<0)return false;return true;
+  }).sort(function(a,b){return a.name<b.name?-1:1;});
+  var h='<table class="list pp"><tr><th>성명</th><th>생년월일</th><th>읍면</th><th>수급종류</th><th>요일</th><th>제공일</th><th>상태</th><th>배달담당</th><th>연락처</th><th>메모</th></tr>';
+  rows.forEach(function(p){n++;
+    h+='<tr data-r="'+p.row+'" class="'+(p.end?'endr':'')+'"><td class="l"><b>'+esc(p.name)+'</b>'+(p.self?' <span class="tag">자부담</span>':'')+(p.voucher===1?' <span class="tag sea">바우처</span>':'')+
+      (camDiff(p)?' <span class="tag no" title="식사캠 「대상자」 탭과 다름. 이 분을 열어 저장하면 맞춰집니다.">'+(p.end?'식사캠에 남음':'식사캠에 없음')+'</span>':'')+'</td>'+
+      '<td>'+esc(p.birth)+(age(p.birth)!==''?' <small class="muted">('+age(p.birth)+')</small>':'')+'</td><td>'+esc(p.eup)+'</td><td>'+esc(p.kind)+'</td><td>'+daysTxt(p.days)+'</td>'+
+      '<td>'+esc(p.start||p.startText||'')+'</td><td>'+(p.end?'<span class="tag no">종결</span> '+esc(p.endDate||''):'<span class="tag ok">이용 중</span>')+'</td>'+
+      '<td>'+esc(p.assign||'')+'</td><td>'+esc(p.phone)+'</td><td class="l muted" style="max-width:220px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+esc(p.memo||'')+'</td></tr>';});
+  $('pTbl').innerHTML=rows.length?h+'</table>':'<div class="empty">해당하는 분이 없습니다.</div>';
+  $('pCnt').textContent='이용 중 '+on+'명 · 종결 '+(r.people.length-on)+'명 · 보이는 줄 '+n;
+  [].forEach.call($('pTbl').querySelectorAll('tr[data-r]'),function(tr){tr.onclick=function(){var rw=+tr.getAttribute('data-r');personForm(r.people.filter(function(p){return p.row===rw;})[0]);};});
+}
+function personForm(p){
+  var nw=!p,r=S.pp;p=p||{name:'',birth:'',kind:'',sex:'',phone:'',guard:'',addr:'',days:{'화':1,'목':1,'금':1},start:ymd(new Date()),meeting:'',memo:'',voucher:'',vstart:'',end:0,endDate:'',endWhy:'',assign:''};
+  var kinds=KINDS.slice();r.people.forEach(function(x){if(x.kind&&kinds.indexOf(x.kind)<0)kinds.push(x.kind);});
+  var opt=function(list,v,blank){return (blank!=null?'<option value="">'+blank+'</option>':'')+list.map(function(x){return '<option'+(x===v?' selected':'')+'>'+esc(x)+'</option>';}).join('');};
+  var whyIn=END_WHY.indexOf(p.endWhy)>=0||!p.endWhy;
+  var m=document.createElement('div');m.className='modal';
+  m.innerHTML='<div class="win wide"><div class="wh">'+(nw?'새 대상자':'대상자 고치기 · '+esc(p.name))+'<button data-x>✕</button></div><div class="wb"><div class="form">'+
+    '<b>성명 *</b><input id="fName" value="'+esc(p.name)+'" placeholder="같은 이름이 있으면 김영자(의신)처럼">'+
+    '<b>생년월일 *</b><div class="row2"><input type="date" id="fBirth" value="'+esc(p.birth)+'"><select id="fSex">'+opt(['여','남'],p.sex,'성별')+'</select></div>'+
+    '<b>수급종류</b><div class="row2"><select id="fKind">'+opt(kinds,p.kind,'선택')+'</select><span class="muted">기초연금이면 자부담(1식 본인부담)</span></div>'+
+    '<b>연락처</b><input id="fPhone" value="'+esc(p.phone)+'" placeholder="010-0000-0000">'+
+    '<b>보호자</b><input id="fGuard" value="'+esc(p.guard)+'" placeholder="예: 딸 010-0000-0000">'+
+    '<b>주소 *</b><input id="fAddr" value="'+esc(p.addr)+'" placeholder="예: 의신면 왕온로 20-7 (읍면부터)">'+
+    '<b>제공 요일</b><div class="days">'+['화','목','금'].map(function(k){return '<label><input type="checkbox" id="fD'+k+'"'+(p.days&&p.days[k]?' checked':'')+'> '+k+'요일</label>';}).join('')+'<span class="muted">조도는 목요일에 금요일분까지 2개</span></div>'+
+    '<b>제공 시작일</b><div class="row2"><input type="date" id="fStart" value="'+esc(p.start||'')+'">'+(!p.start&&p.startText?'<span class="muted">지금 값: '+esc(p.startText)+'</span>':'')+'<input id="fMeet" value="'+esc(p.meeting)+'" placeholder="회의 차수" style="max-width:110px"></div>'+
+    '<b>바우처</b><div class="row2"><select id="fVo"><option value=""'+(p.voucher===''?' selected':'')+'>비움 (지난 기록 따름)</option><option value="1"'+(p.voucher===1?' selected':'')+'>예 · 카드결제</option><option value="0"'+(p.voucher===0?' selected':'')+'>아니오 · 진도군</option></select>'+
+      '<span id="fVsW"><span class="muted">시작일</span> <input type="date" id="fVs" value="'+esc(p.vstart||'')+'"></span></div>'+
+    '<b>배달담당</b><select id="fAs">'+opt(r.workers,p.assign,'(없음)')+'</select>'+
+    '<b>메모</b><textarea id="fMemo" rows="3">'+esc(p.memo)+'</textarea>'+
+    '<b>이용 상태</b><div class="row2"><label><input type="radio" name="fEnd" value="0"'+(p.end?'':' checked')+' style="width:auto"> 이용 중</label><label><input type="radio" name="fEnd" value="1"'+(p.end?' checked':'')+' style="width:auto"> 서비스 종결</label></div>'+
+    '<b class="eW">종결일</b><div class="row2 eW"><input type="date" id="fEd" value="'+esc(p.endDate||ymd(new Date()))+'"><select id="fWhy">'+opt(END_WHY,whyIn?p.endWhy:'기타','사유 선택')+'</select><input id="fWhy2" placeholder="사유 직접 쓰기" value="'+esc(whyIn?'':p.endWhy)+'"></div>'+
+    '</div>'+(nw?'':'<p class="muted" style="margin:10px 0 0">식사GO 명단 '+p.row+'번째 줄 · 식사캠 명단: '+(p.inCam?esc(p.inCam):'없음')+'</p>')+
+    '</div><div class="wf"><span class="muted" style="flex:1;align-self:center">* 꼭 넣을 칸</span><button data-x>닫기</button><button class="main" id="fSave">'+(nw?'명단에 넣기':'저장')+'</button></div></div>';
+  document.body.appendChild(m);
+  var close=function(){m.remove();};
+  [].forEach.call(m.querySelectorAll('[data-x]'),function(b){b.onclick=close;});
+  var upd=function(){var e=m.querySelector('input[name=fEnd]:checked').value==='1';[].forEach.call(m.querySelectorAll('.eW'),function(x){x.style.display=e?'':'none';});
+    $('fVsW').style.display=$('fVo').value==='1'?'':'none';$('fWhy2').style.display=$('fWhy').value==='기타'?'':'none';};
+  [].forEach.call(m.querySelectorAll('input[name=fEnd]'),function(x){x.onchange=upd;});$('fVo').onchange=upd;$('fWhy').onchange=upd;upd();
+  $('fSave').onclick=function(){
+    var end=m.querySelector('input[name=fEnd]:checked').value==='1',why=$('fWhy').value==='기타'?($('fWhy2').value.trim()||'기타'):$('fWhy').value;
+    var o={row:nw?null:p.row,orig:nw?'':p.name,name:$('fName').value.trim(),birth:$('fBirth').value,sex:$('fSex').value,kind:$('fKind').value,phone:$('fPhone').value.trim(),guard:$('fGuard').value.trim(),
+      addr:$('fAddr').value.trim(),days:{'화':$('fD화').checked?1:0,'목':$('fD목').checked?1:0,'금':$('fD금').checked?1:0},start:$('fStart').value||(!p.start&&p.startText?p.startText:''),
+      meeting:$('fMeet').value.trim(),memo:$('fMemo').value,voucher:$('fVo').value===''?'':+$('fVo').value,vstart:$('fVs').value,end:end?1:0,endDate:end?$('fEd').value:'',endWhy:end?why:'',assign:$('fAs').value};
+    if(!o.name||!o.birth||!o.addr){toast('성명·생년월일·주소는 꼭 넣어 주세요.',true);return;}
+    if(!o.days['화']&&!o.days['목']&&!o.days['금']&&!end&&!confirm('제공 요일이 하나도 없습니다. 이대로 저장할까요?'))return;
+    if(end&&!p.end&&!confirm(o.name+' 님을 서비스 종결로 저장합니다.\n식사캠 명단(배달 지도·식사캠 앱)에서 빠집니다. 저장할까요?'))return;
+    call('대상자저장',S.token,o).then(function(x){
+      var L=S.pp.people,i=-1;L.forEach(function(q,k){if(q.row===x.person.row)i=k;});if(i>=0)L[i]=x.person;else L.push(x.person);
+      if(x.targets)S.d.targets=x.targets;
+      close();renderPeople();toast('저장했습니다'+(x.log&&x.log.length?' · '+x.log.join(' / '):''));
+    });
+  };
+}
+
+/* =========================================================
    체험 모드 (예시 자료) — 실제 시트와 연결되지 않음
    ========================================================= */
 var Demo=(function(){
@@ -1250,9 +1419,55 @@ var Demo=(function(){
   };
 })();
 
+
+/* 체험 모드: 대상자 관리·수기 확인 */
+(function(){
+  if(!DEMO)return;
+  var DP=null,man={},fIn0=Demo['입력불러오기'];
+  function dp(){if(DP)return DP;var b=fIn0('demo',ymd(new Date())).people;
+    DP=b.map(function(p,i){return Object.assign({},p,{row:i+2,startText:p.start,guard:i%2?'아들 010-1111-22'+pad(i):'',meeting:String(5+i%4),memo:i%4===0?'마을회관으로 배달':'',voucher:i%6===1?1:'',vstart:i%6===1?'2026-11-01':'',endDate:'',endWhy:''});});
+    DP.push({name:'종결OO',birth:'1935-02-03',kind:'차상위',self:0,sex:'여',phone:'',addr:'전남 진도군 진도읍 남동리',eup:'진도읍',days:{'화':1,'목':1,'금':0},start:'2026-06-01',startText:'2026-06-01',end:1,worker:'',voucher:'',vstart:'',row:DP.length+2,guard:'',meeting:'5',memo:'',endDate:'2026-10-31',endWhy:'요양원·시설 입소'});
+    return DP;}
+  function camOf(p){var t=null;Demo['불러오기']().targets.forEach(function(x){if(x.name===p.name)t=x;});return t;}
+  Demo['대상자목록']=function(){return {people:dp().map(function(p){var t=camOf(p);return Object.assign({},p,{assign:t?t.worker:'',inCam:t?t.name:''});}),workers:Demo['이름목록']().workers};};
+  Demo['대상자저장']=function(tk,o){var L=dp(),cur=null;L.forEach(function(p){if(p.row===o.row)cur=p;});
+    if(L.some(function(p){return p.name===o.name&&p.row!==o.row;}))throw new Error('같은 성명이 명단에 이미 있습니다: '+o.name);
+    var eup=(String(o.addr).match(/(\S+[읍면])/)||['',''])[1];
+    var p=Object.assign(cur||{row:L.length+2},{name:o.name,birth:o.birth,kind:o.kind,self:o.kind==='기초연금'?1:0,sex:o.sex,phone:o.phone,guard:o.guard,addr:o.addr,eup:eup,days:o.days,
+      start:/^\d{4}-/.test(o.start)?o.start:'',startText:o.start,meeting:o.meeting,memo:o.memo,voucher:o.voucher,vstart:o.voucher===1?o.vstart:'',end:o.end,endDate:o.end?o.endDate:'',endWhy:o.end?o.endWhy:''});
+    if(!cur)L.push(p);
+    var T=Demo['불러오기']().targets,ti=-1;T.forEach(function(t,i){if(t.name===(cur?cur.name:o.name)||t.name===o.name)ti=i;});
+    var log=[cur?'수정':'신규'];
+    if(p.end){if(ti>=0){T.splice(ti,1);log.push('식사캠 대상자에서 뺌');}}
+    else if(ti>=0){Object.assign(T[ti],{name:p.name,eup:p.eup,addr:p.addr,days:p.days,worker:o.assign});log.push('식사캠 대상자 고침');}
+    else{T.push({name:p.name,eup:p.eup,addr:p.addr,lat:null,lng:null,days:p.days,worker:o.assign});log.push('식사캠 대상자에 넣음');}
+    var t=camOf(p);return {person:Object.assign({},p,{assign:t?t.worker:'',inCam:t?t.name:''}),targets:T,log:log};};
+  var fIn=Demo['입력불러오기'],fSave=Demo['입력저장'],fSt=Demo['배달현황'];
+  Demo['입력불러오기']=function(tk,date){var r=fIn(tk,date),vm={};dp().forEach(function(p){vm[p.name]=p;});
+    r.people.forEach(function(p){var q=vm[p.name];if(q){p.voucher=q.voucher;p.vstart=q.vstart;p.end=q.end;}});
+    dp().forEach(function(q){if(!r.people.some(function(p){return p.name===q.name;}))r.people.push(q);});
+    // 식사캠을 쓰지 않는 배달인력(조도배달)은 사진이 없음
+    Object.keys(r.photos).forEach(function(n){if(r.photos[n].worker==='조도배달')delete r.photos[n];});
+    r.manual=man[date]||{};return r;};
+  Demo['입력저장']=function(tk,date,list){var x=fSave(tk,date,list),m={};list.forEach(function(it){if(it.manual)m[it.name]={worker:it.worker,by:'관리자',at:ymd(new Date())+' 13:00'};});man[date]=m;x.manual=Object.keys(m).length;return x;};
+  var holds=[];
+  Demo['보류목록']=function(){return {list:holds.slice().sort(function(a,b){return a.state!==b.state?(a.state==='보류'?-1:1):(a.date<b.date?1:-1);})};};
+  Demo['보류처리']=function(tk,d,n,paid){holds.forEach(function(h){if(h.date===d&&h.name===n){h.state=paid?'결제함':'보류';h.paidAt=paid?ymd(new Date()):'';h.paidBy=paid?'관리자':'';}});return Demo['보류목록']();};
+  var fSave2=Demo['입력저장'];
+  Demo['입력저장']=function(tk,date,list){var x=fSave2(tk,date,list),want={};list.forEach(function(it){if(it.card&&it.hold)want[it.name]=it;});
+    holds=holds.filter(function(h){return h.date!==date||h.state==='결제함'||want[h.name];});
+    Object.keys(want).forEach(function(n){if(!holds.some(function(h){return h.date===date&&h.name===n;}))holds.push({date:date,name:n,n:want[n].n,worker:want[n].worker,state:'보류',at:ymd(new Date())+' 13:00',by:'관리자',paidAt:'',paidBy:''});});
+    x.hold=Object.keys(want).length;return x;};
+  var fIn2=Demo['입력불러오기'];
+  Demo['입력불러오기']=function(tk,date){var r=fIn2(tk,date);r.holds={};holds.forEach(function(h){if(h.date===date)r.holds[h.name]=h.state;});r.holdPending=holds.filter(function(h){return h.state==='보류';}).length;return r;};
+  Demo['배달현황']=function(tk,date){var r=fSt(tk,date);r.records=r.records.filter(function(x){return x.worker!=='조도배달';});
+    Object.keys(man[date]||{}).forEach(function(n){var m=man[date][n];r.records.push({name:n,worker:m.worker,time:'',lat:null,lng:null,acc:'',mode:'수기',photo:'',by:m.by,at:m.at});});return r;};
+})();
+
 /* ---------- 시작 ---------- */
 (function(){
-  var tk=null;try{tk=sessionStorage.getItem('sikcam_admin_tk');}catch(e){}
+  // 로그인은 6시간 유지 (같은 기기에서 다시 열면 PIN 없이 바로 들어감, 로그아웃하면 지움)
+  var tk=null;try{tk=localStorage.getItem('sikcam_admin_tk')||sessionStorage.getItem('sikcam_admin_tk');}catch(e){}
   if(DEMO){S.token='demo';Demo['로그인']('관리자','');start();return;}
   if(tk){S.token=tk;start().catch(function(){showLogin();});}else showLogin();
 })();
