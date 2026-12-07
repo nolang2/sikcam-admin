@@ -775,33 +775,51 @@ function openNav(){
     (S.dirty?'<div class="hint">순서를 바꾼 뒤 아직 저장하지 않았습니다. 화면에 보이는 순서로 엽니다.</div>':'')+h+
     '<div class="muted" style="margin-top:10px;font-size:12px">네이버 지도 앱이 설치된 휴대폰에서 열립니다. 첫 구간은 지금 내 위치에서 출발합니다. 네이버 지도는 경유지를 5곳까지만 받아서 6곳씩 나눴습니다.</div>');
 }
-/* ---------- 식사GO 배달 주소 출력: 담당자별, 배송 순서대로 ---------- */
+/* ---------- 식사GO 배달 주소 출력: 배달 지도에서 고른 날짜의 배달지만, 지도 순서대로 ---------- */
 var ADDR_CSS='table.addr{width:100%;border-collapse:collapse;font-size:12px}table.addr th,table.addr td{border:1px solid #000;padding:4px 3px;text-align:center}'+
-  'table.addr th{background:#eef2f5}table.addr td.l{text-align:left}table.addr tr{page-break-inside:avoid}';
-function addrHtml(r){
-  var dt=function(v){v=+v||0;return v?(v>1?v+'개':'○'):'';};
-  return r.groups.map(function(g){
-    var unsaved=g.rows.filter(function(x){return !x.saved;}).length;
-    return '<div class="pg"><h2>식사GO 배달 주소 · '+esc(g.worker)+' <small>('+g.rows.length+'명)</small></h2>'+
-      '<div class="sub">배송 순서대로 · 기준일 '+esc(r.date)+(unsaved===g.rows.length?' · 저장된 배송 순서가 없어 읍면·이름 순 (배달 지도에서 「순서 저장」을 하면 그 순서로 나옴)':unsaved?' · 순서를 저장하지 않은 '+unsaved+'명은 뒤에 읍면·이름 순':'')+'</div>'+
-      '<table class="addr"><thead><tr><th style="width:6%">순번</th><th style="width:11%">이름</th><th style="width:6%">성별</th><th>주소</th><th style="width:15%">연락처</th>'+
-      '<th style="width:6%">화</th><th style="width:6%">목</th><th style="width:6%">금</th><th style="width:8%">바우처</th></tr></thead><tbody>'+
-      g.rows.map(function(x){return '<tr><td>'+x.no+'</td><td><b>'+esc(x.name)+'</b></td><td>'+esc(x.sex)+'</td><td class="l">'+esc(x.addr)+'</td><td>'+esc(x.phone)+'</td>'+
-        '<td>'+dt(x.days['화'])+'</td><td>'+dt(x.days['목'])+'</td><td>'+dt(x.days['금'])+'</td><td>'+(x.voucher?'○':'')+'</td></tr>';}).join('')+
-      '</tbody></table><div class="foot">출력일 '+ymd(new Date())+' · 화·목·금: 배달하는 날(조도 목요일은 금요일분까지 2개) · 바우처: 카드 결제</div></div>';}).join('');
+  'table.addr th{background:#eef2f5}table.addr th.on{background:#a9bccb}table.addr td.l{text-align:left}table.addr tr{page-break-inside:avoid}table.addr small{font-size:10px}';
+function addrGroups(r){ // 서버 명단(성별·연락처·바우처)에 그날 배달지(취소 뺀 것)를 순서대로 맞춤
+  var by={};r.groups.forEach(function(g){g.rows.forEach(function(x){by[x.name]=x;});});
+  var src=S.worker==='*'?groupsFor(S.date).filter(function(g){return g.w;}).map(function(g){return {w:g.w,stops:g.stops,cx:g.cx};}):[{w:S.worker,stops:S.stops,cx:S.cx||[]}];
+  return src.filter(function(g){return g.stops.length;}).map(function(g){
+    var meals=0,rows=g.stops.map(function(s,i){
+      if(s.kind==='sea'){meals+=s.count;return {no:i+1,sea:1,name:s.name,count:s.count,list:s.list};}
+      var t=s.o.t,x=by[t.name]||{name:t.name,sex:'',addr:t.addr,phone:'',days:t.days,voucher:0};meals+=s.o.left;
+      return Object.assign({},x,{no:i+1,o:s.o});
+    });
+    return {worker:g.w,rows:rows,meals:meals,cx:g.cx};
+  });
+}
+function addrHtml(gs,preview){
+  var dt=function(v){v=+v||0;return v?(v>1?v+'개':'○'):'';},ed=effDays(S.date),mvn=moveNote(S.date);
+  var th=function(dn){return '<th style="width:6%"'+(ed.indexOf(dn)>=0?' class="on"':'')+'>'+dn+'</th>';};
+  return gs.map(function(g){
+    return '<div class="pg"><h2>식사GO 배달 주소 · '+esc(S.date)+' ('+dayName(S.date)+') · '+esc(g.worker)+' <small>('+g.rows.length+'곳 · 도시락 '+g.meals+'개)</small></h2>'+
+      '<div class="sub">배송 순서대로'+(S.worker!=='*'&&S.dirty?' · 화면에 보이는 순서 (아직 「순서 저장」 안 함)':'')+(mvn?' · '+esc(mvn):'')+' · 도시락 취소된 분은 뺐습니다</div>'+
+      '<table class="addr"><thead><tr><th style="width:6%">순번</th><th style="width:12%">이름</th><th style="width:6%">성별</th><th>주소</th><th style="width:15%">연락처</th>'+
+      th('화')+th('목')+th('금')+'<th style="width:8%">바우처</th></tr></thead><tbody>'+
+      g.rows.map(function(x){
+        if(x.sea)return '<tr><td>'+x.no+'</td><td colspan="8" class="l"><b>🚢 '+esc(x.name)+' 배에 싣기</b> · 조도 도시락 '+x.count+'개 ('+x.list.map(function(o){return esc(o.t.name)+(o.left>1?' '+o.left+'개':'');}).join(', ')+')</td></tr>';
+        return '<tr><td>'+x.no+'</td><td><b>'+esc(x.name)+'</b>'+(x.o&&x.o.cx?'<br><small>'+x.o.left+'개 (취소 '+x.o.cx+')</small>':'')+'</td><td>'+esc(x.sex)+'</td><td class="l">'+esc(x.addr)+'</td><td>'+esc(x.phone)+'</td>'+
+          '<td>'+dt(x.days['화'])+'</td><td>'+dt(x.days['목'])+'</td><td>'+dt(x.days['금'])+'</td><td>'+(x.voucher?'○':'')+'</td></tr>';}).join('')+
+      '</tbody></table>'+
+      (preview&&g.cx.length?'<div class="foot" style="color:#c4291c">도시락 취소로 뺀 분: '+g.cx.map(function(o){return esc(o.t.name);}).join(', ')+'</div>':'')+
+      '<div class="foot">출력일 '+ymd(new Date())+' · 화·목·금: 식사GO 명단의 배달 요일(조도 목요일은 금요일분까지 2개), 진한 칸이 이 날 · 바우처: 카드 결제</div></div>';}).join('');
 }
 function addrList(){
   var w=S.me.role==='관리자'?S.worker:S.me.name;
+  if(!isDeliv(S.date)){toast(S.date+' ('+dayName(S.date)+'): '+notDelivMsg(S.date)+'.',true);return;}
   call('배달주소록',S.token,w).then(function(r){
-    if(!r.groups.length){toast('배달담당이 정해진 대상자가 없습니다. 관리 → 담당 배정을 먼저 해 주세요.',true);return;}
-    var html=addrHtml(r);
-    var m=modal('식사GO 배달 주소 · '+(w==='*'?'전체 담당자 ('+r.groups.length+'명분, 한 사람당 한 장)':esc(w)),'<div class="addrPrev">'+html+'</div>','<button data-c>닫기</button> <button class="main" id="adPrint">🖨 출력</button>');
+    var gs=addrGroups(r);
+    if(!gs.length){toast(S.date+' ('+dayName(S.date)+')에 배달할 곳이 없습니다.'+(w==='*'?' 담당이 정해진 분이 없으면 관리 → 담당 배정을 먼저 해 주세요.':''),true);return;}
+    var html=addrHtml(gs);
+    var m=modal('식사GO 배달 주소 · '+esc(S.date)+' ('+dayName(S.date)+') · '+(w==='*'?'전체 담당자 ('+gs.length+'명분, 한 사람당 한 장)':esc(w)),'<div class="addrPrev">'+addrHtml(gs,true)+'</div>','<button data-c>닫기</button> <button class="main" id="adPrint">🖨 출력</button>');
     m.querySelector('.win').classList.add('wide');
     m.querySelector('[data-c]').onclick=function(){m.remove();};
     $('adPrint').onclick=function(){
       var pw=window.open('','_blank');
       if(!pw){toast('팝업이 막혀 있습니다. 이 사이트의 팝업을 허용해 주세요.',true);return;}
-      pw.document.write('<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>식사GO 배달 주소</title>'+
+      pw.document.write('<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>식사GO 배달 주소 '+esc(S.date)+'</title>'+
         '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@500;700&display=swap">'+
         '<style>@page{size:A4 portrait;margin:10mm}body{font-family:"Noto Sans KR",sans-serif;font-weight:500;margin:0;color:#000}'+
         'h2{font-size:17px;font-weight:700;margin:0 0 3px}h2 small{font-size:13px;font-weight:500}.sub{font-size:11px;color:#444;margin-bottom:6px}'+
