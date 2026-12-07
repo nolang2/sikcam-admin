@@ -1041,7 +1041,8 @@ function renderInput(){
     if(q&&(x.name+' '+x.eup+' '+x.worker).indexOf(q)<0)return;
     if(f==='on'&&!x.n||f==='off'&&x.n||f==='nop'&&!(x.plan&&!x.photo)||f==='nochk'&&!(x.n&&!x.photo&&!x.manual)||f==='man'&&!(x.manual&&!x.photo))return;
     var nOpt=[0,1,2,3].map(function(k){return '<option value="'+k+'"'+(k===x.n?' selected':'')+'>'+(k?k+'식':'미제공')+'</option>';}).join('');
-    var chk=x.photo?'<span class="tag ok">📷 '+esc(x.photo.time)+' '+esc(x.photo.worker)+'</span>':
+    var au=(S.inp.auto||{})[x.name];
+    var chk=x.photo?'<span class="tag ok">📷 '+esc(x.photo.time)+' '+esc(x.photo.worker)+'</span>'+(au!=null&&x.ent?' <span class="tag sea" title="식사캠 사진으로 제공내역에 자동으로 들어감 ('+esc(au)+')">자동 입력</span>':''):
       x.n?'<label class="mc" title="식사캠을 쓰지 않는 배달인력이 배달을 마쳤다고 알려 온 경우"><input type="checkbox" data-m="'+i+'"'+(x.manual?' checked':'')+'> 수기</label>'+(x.manual&&x.mInfo&&x.mInfo.by?' <small class="muted">'+esc(x.mInfo.by)+'</small>':''):'<span class="muted">-</span>';
     h+='<tr class="'+(x.n?'':'off')+(x.ent?' ent':'')+(x.n&&!x.photo&&!x.manual?' nochk':'')+'"><td class="l"><b>'+esc(x.name)+'</b>'+(x.self?' <span class="tag">자부담</span>':'')+(x.voucher===1?' <span class="tag sea">바우처</span>':'')+'</td><td>'+esc(x.eup)+'</td><td>'+(x.plan||'-')+'</td>'+
       '<td><select data-n="'+i+'">'+nOpt+'</select></td><td><select data-w="'+i+'">'+wOpt(x.worker)+'</select></td>'+
@@ -1062,7 +1063,8 @@ function saveInput(){
   var noW=list.filter(function(x){return !x.worker;}).length,meals=list.reduce(function(a,x){return a+x.n;},0),man=list.filter(function(x){return x.manual;}).length,hd=list.filter(function(x){return x.hold;}).length;
   var msg=r.date+' ('+dayName(r.date)+') '+list.length+'명 '+meals+'식을 「제공내역」에 저장합니다.'+(man?'\n수기 배달 확인 '+man+'명도 함께 기록합니다.':'')+(hd?'\n카드 결제 보류 '+hd+'명을 보류 목록에 올립니다.':'')+(r.enteredRows?'\n이 날짜에 있던 '+r.enteredRows+'줄은 지우고 바꿉니다.':'')+(noW?'\n배달인력이 빈 분이 '+noW+'명 있습니다.':'')+'\n저장할까요?';
   if(!confirm(msg))return;
-  call('입력저장',S.token,r.date,list).then(function(x){toast('저장했습니다. (지운 줄 '+x.removed+' · 새 줄 '+x.added+(x.manual!=null?' · 수기 확인 '+x.manual+'명':'')+(x.hold?' · 카드 보류 '+x.hold+'명':'')+')');loadInput();});
+  call('입력저장',S.token,r.date,list,r.ver).then(function(x){toast('저장했습니다. (지운 줄 '+x.removed+' · 새 줄 '+x.added+(x.manual!=null?' · 수기 확인 '+x.manual+'명':'')+(x.hold?' · 카드 보류 '+x.hold+'명':'')+')');loadInput();},function(e){
+    if(/바뀌었습니다/.test((e&&e.message)||'')&&confirm('그사이 식사캠 사진 자동 입력 등으로 이 날짜 기록이 바뀌었습니다.\n지금 다시 불러올까요? (화면에서 고친 내용은 다시 해 주셔야 합니다)'))loadInput();});
 }
 /* 카드 결제 보류 목록: 나중에 카드로 결제하면 「결제 완료」 */
 function holdList(){
@@ -1197,11 +1199,30 @@ function renderStats(){
    ========================================================= */
 function pageAdmin(){
   $('main').innerHTML='<div class="ttl"><h3>관리</h3></div>'+
-    '<div class="tools"><button data-t="as" class="main">담당 배정·위치</button><button data-t="fe">배 시간</button><button data-t="cf">설정</button><button data-t="pf">속도 기록</button></div><div id="adm"></div>';
+    '<div class="tools"><button data-t="as" class="main">담당 배정·위치</button><button data-t="fe">배 시간</button><button data-t="cf">설정</button><button data-t="au">사진 자동 입력</button><button data-t="pf">속도 기록</button></div><div id="adm"></div>';
   [].forEach.call($('main').querySelectorAll('.tools button'),function(b){b.onclick=function(){[].forEach.call($('main').querySelectorAll('.tools button'),function(x){x.classList.toggle('main',x===b);});admTab(b.getAttribute('data-t'));};});
   admTab('as');
 }
-function admTab(t){if(t==='as')admAssign();else if(t==='fe')admFerry();else if(t==='pf')admPerf();else admCfg();}
+function admTab(t){if(t==='as')admAssign();else if(t==='fe')admFerry();else if(t==='pf')admPerf();else if(t==='au')admAuto();else admCfg();}
+/* 식사캠 사진 → 식사GO 제공내역 자동 입력 (10분마다) */
+function admAuto(st){
+  if(!st){$('adm').innerHTML='<div class="empty">불러오는 중…</div>';call('자동입력상태',S.token).then(admAuto);return;}
+  var h='<div class="box"><h4>식사캠 사진 자동 입력 '+(st.on?'<span class="tag ok">켜짐</span>':'<span class="tag">꺼짐</span>')+'</h4>'+
+    '<p style="margin:6px 0">배달인력이 식사캠으로 사진을 찍으면, 10분 안에 식사GO 「제공내역」에 그날 제공으로 들어갑니다. 이미 입력된 분은 건드리지 않고, 한 번 본 사진은 다시 넣지 않습니다(직원이 지운 줄이 되살아나지 않음). 식수는 그날 예정 개수(조도 목요일 2식)에서 취소를 뺀 만큼, 카드결제는 대상자 관리의 바우처 표시를 따릅니다.</p>'+
+    (st.on?'<p class="muted" style="margin:4px 0">'+esc(st.start)+' 사진부터 넣습니다. 마지막 확인 '+esc(st.check||'-')+(st.last?' · 마지막 처리 '+esc(st.last):'')+'</p>':'')+
+    (st.run?'<p style="margin:4px 0"><b>방금 확인:</b> '+esc(st.run)+'</p>':'')+
+    '<div class="tools">'+(st.on?'<button id="auOff">끄기</button> <button class="main" id="auRun">지금 확인</button>':'<button class="main" id="auOn">켜기 (오늘 사진부터)</button>')+'</div></div>';
+  h+='<div class="box"><h4>처리 기록 <span class="muted" style="font-weight:500">(최근 60건)</span></h4>';
+  if(!st.recent.length)h+='<div class="empty">아직 기록이 없습니다.</div>';
+  else{h+='<table class="list"><tr><th>처리</th><th>날짜</th><th>성명</th><th>배달인력</th><th>식수</th><th>결과</th></tr>';
+    st.recent.forEach(function(x){h+='<tr><td>'+esc(x.at.slice(5))+'</td><td>'+esc(x.date.slice(5))+'</td><td class="l"><b>'+esc(x.name)+'</b>'+(x.card?' <span class="tag sea">카드</span>':'')+'</td><td>'+esc(x.worker)+'</td><td>'+(x.n||'-')+'</td><td class="l">'+esc(x.result)+'</td></tr>';});
+    h+='</table>';}
+  h+='</div><div class="hint">잘못 들어간 분(다른 분 집 앞에서 찍힌 사진 등)은 도시락 입력에서 그 날짜를 불러 고친 뒤 저장하세요. 켜기·끄기가 안 되면 Apps Script 편집기에서 「자동입력켜기」를 한 번 실행해 권한을 승인해 주세요.</div>';
+  $('adm').innerHTML=h;
+  if($('auOn'))$('auOn').onclick=function(){call('자동입력설정',S.token,true).then(function(x){toast('켰습니다. 10분마다 확인합니다.');admAuto(x);});};
+  if($('auOff'))$('auOff').onclick=function(){if(confirm('사진 자동 입력을 끌까요?'))call('자동입력설정',S.token,false).then(function(x){toast('껐습니다.');admAuto(x);});};
+  if($('auRun'))$('auRun').onclick=function(){call('자동입력실행',S.token).then(admAuto);};
+}
 function admPerf(){
   var h='<div class="box"><h4>속도 기록 <span class="muted" style="font-weight:500">(이 기기에서 이번에 연 뒤 서버 요청, 최근 40개)</span></h4>';
   if(!PERF.length)h+='<div class="empty">아직 기록이 없습니다.</div>';
@@ -1451,6 +1472,10 @@ var Demo=(function(){
     r.manual=man[date]||{};return r;};
   Demo['입력저장']=function(tk,date,list){var x=fSave(tk,date,list),m={};list.forEach(function(it){if(it.manual)m[it.name]={worker:it.worker,by:'관리자',at:ymd(new Date())+' 13:00'};});man[date]=m;x.manual=Object.keys(m).length;return x;};
   var holds=[];
+  var auto={on:false,start:'',check:'',last:'',recent:[]};
+  Demo['자동입력상태']=function(){return JSON.parse(JSON.stringify(auto));};
+  Demo['자동입력설정']=function(tk,on){auto.on=!!on;auto.start=on?ymd(new Date()):'';return Demo['자동입력상태']();};
+  Demo['자동입력실행']=function(){auto.check=ymd(new Date())+' 15:00:00';var x=Demo['자동입력상태']();x.run='새 사진 없음';return x;};
   Demo['보류목록']=function(){return {list:holds.slice().sort(function(a,b){return a.state!==b.state?(a.state==='보류'?-1:1):(a.date<b.date?1:-1);})};};
   Demo['보류처리']=function(tk,d,n,paid){holds.forEach(function(h){if(h.date===d&&h.name===n){h.state=paid?'결제함':'보류';h.paidAt=paid?ymd(new Date()):'';h.paidBy=paid?'관리자':'';}});return Demo['보류목록']();};
   var fSave2=Demo['입력저장'];
