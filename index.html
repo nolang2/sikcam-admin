@@ -634,17 +634,17 @@ function refreshMap(){
 function renderStops(){
   legendOne();
   var dn=dayName(S.date),deliv=isDeliv(S.date),mvn=moveNote(S.date);
-  var land=0,sea=0,meals=0;S.stops.forEach(function(s){if(s.kind==='land'){land++;meals+=s.o.left;}else{sea+=s.list.length;meals+=s.count;}});
+  var land=0,seaN=0,meals=0;S.stops.forEach(function(s){if(s.kind==='land'){land++;meals+=s.o.left;}else{seaN+=s.count;meals+=s.count;}});
   var noPos=S.stops.filter(function(s){return !has(s);}).length;
   $('dSum').innerHTML=!deliv?'<b>'+esc(S.date)+' ('+dn+')</b> · '+esc(notDelivMsg(S.date))+'.':
-    '<b>'+esc(S.date)+' ('+dn+')</b> · '+esc(S.worker||'담당자 없음')+(mvn?'<br><span class="mvn">📅 '+esc(mvn)+'</span>':'')+'<br>배달 '+land+'곳'+(sea?' + 진도항 배 싣기 '+sea+'명분':'')+' · 도시락 <b>'+meals+'개</b>'+
+    '<b>'+esc(S.date)+' ('+dn+')</b> · '+esc(S.worker||'담당자 없음')+(mvn?'<br><span class="mvn">📅 '+esc(mvn)+'</span>':'')+'<br>배달 '+land+'곳'+(seaN?' + 진도항 배 싣기 <b>'+seaN+'개</b>':'')+' · 도시락 <b>'+meals+'개</b>'+
     (S.stops.length?' · 약 '+routeKm().toFixed(1)+'km':'')+
     (S.cx.length?'<br><span style="color:var(--no)">취소 '+S.cx.length+'명: '+S.cx.map(function(o){return esc(o.t.name);}).join(', ')+'</span>':'')+
     (noPos?'<br><span style="color:var(--cur)">위치 없는 곳 '+noPos+'곳은 지도에 안 보이고 맨 뒤에 둡니다.</span>':'');
   var h='';
   S.stops.forEach(function(s,i){
     var cls=(s.kind==='sea'||isJodo(s.o.t))?'sea':'',t,sub;
-    if(s.kind==='sea'){t='🚢 '+esc(s.name)+' 배에 싣기';sub='조도 '+s.list.length+'명 · 도시락 '+s.count+'개 ('+s.list.map(function(o){return esc(o.t.name)+(o.left>1?'×'+o.left:'');}).join(', ')+')';}
+    if(s.kind==='sea'){t='🚢 '+esc(s.name)+' 배에 싣기 · '+s.count+'개';sub='조도 '+s.list.length+'명 · 도시락 '+s.count+'개 ('+s.list.map(function(o){return esc(o.t.name)+(o.left>1?'×'+o.left:'');}).join(', ')+')';}
     else{t=esc(s.o.t.name)+(s.o.cx?' <span class="tag no">'+s.o.cx+'개 취소</span>':'');sub=(isJodo(s.o.t)&&s.o.left>1?'도시락 '+s.o.left+'개 · ':'')+esc(s.o.t.addr||'주소 없음')+(has(s)?'':' · 위치 없음');}
     h+='<li draggable="true" data-i="'+i+'" class="'+cls+'"><div class="no">'+(i+1)+'</div><div class="tx"><b>'+t+'</b><span>'+sub+'</span></div>'+
       '<div class="mv"><button data-u="'+i+'" title="위로">▲</button><button data-dn="'+i+'" title="아래로">▼</button></div></li>';
@@ -679,7 +679,7 @@ function renderAll(){
     var n=g.stops.filter(function(s){return s.kind==='land';}).length;
     h+='<div class="grp" data-w="'+esc(g.w)+'"><i style="background:'+g.color+'"></i><b>'+esc(g.w||'담당 없음')+'</b><span class="muted">'+n+'곳'+(g.stops.length?' · 약 '+routeKm(g.stops).toFixed(0)+'km':'')+(g.w?' ›':'')+'</span></div>';
     g.stops.forEach(function(s,i){
-      var t=s.kind==='sea'?'🚢 '+esc(s.name)+' 배에 싣기':esc(s.o.t.name),sub=s.kind==='sea'?'조도 도시락 '+s.count+'개':esc(s.o.t.addr||'주소 없음')+(has(s)?'':' · 위치 없음');
+      var t=s.kind==='sea'?'🚢 '+esc(s.name)+' 배에 싣기 · '+s.count+'개':esc(s.o.t.name),sub=s.kind==='sea'?'조도 도시락 '+s.count+'개':esc(s.o.t.addr||'주소 없음')+(has(s)?'':' · 위치 없음');
       h+='<li data-g="'+esc(g.w)+'" data-i="'+i+'"><div class="no" style="background:'+g.color+'">'+(i+1)+'</div><div class="tx"><b>'+t+'</b><span>'+sub+'</span></div></li>';
     });
     g.cx.forEach(function(o){h+='<li class="cx"><div class="no">✕</div><div class="tx"><b>'+esc(o.t.name)+'</b><span>취소 '+o.cx+'개</span></div></li>';});
