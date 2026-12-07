@@ -193,6 +193,10 @@ table.pp tr{cursor:pointer}
 .form .days label{margin-right:12px;white-space:nowrap}
 .form .days input{width:auto}
 .form .days select{width:auto;margin-left:4px}
+.addrPrev .pg{border:1px solid #d5dde3;padding:12px;margin-bottom:12px;background:#fff}
+.addrPrev h2{font-size:16px;margin:0 0 3px}.addrPrev h2 small{font-weight:500;font-size:13px}.addrPrev .sub{font-size:12px;color:#666;margin-bottom:6px}.addrPrev .foot{font-size:11px;color:#777;margin-top:4px}
+.addrPrev{overflow-x:auto}
+table.addr{width:100%;border-collapse:collapse;font-size:12.5px;min-width:620px}table.addr th,table.addr td{border:1px solid #555;padding:4px 3px;text-align:center}table.addr th{background:#eef2f5}table.addr td.l{text-align:left}
 .form .row2{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .form .row2 input,.form .row2 select{width:auto;flex:1;min-width:120px}
 .form .row2 input[type=radio],.form .row2 input[type=checkbox]{flex:none;min-width:0;width:auto;margin:0 4px 0 0}
@@ -499,6 +503,7 @@ function pageMap(){
     '<div class="btns">'+
       '<button id="bRec">순서 추천</button><button class="main" id="bSave">순서 저장</button>'+
       '<button class="main full" id="bNav">🧭 휴대폰 네비로 경로 열기</button>'+
+      '<button class="full" id="bAddr">🖨 식사GO 배달 주소 출력</button>'+
     '</div><div class="muted hide" id="allHint" style="margin-top:6px">담당자를 고르면 그 사람의 순서를 바꾸고 저장할 수 있습니다.</div>';
   $('main').innerHTML='<div id="map"></div><div class="ferry hide" id="ferry"></div><div class="mapNote hide" id="mapNote"></div>'+
     '<div class="legend" id="legend"><div><i style="background:#d08a1e"></i>출발지</div><div><i style="background:var(--teal)"></i>배달 순서</div><div><i style="background:#16467a"></i>진도항(조도 배 싣기)</div><div><i style="background:var(--sea)"></i>조도 배달지</div><div><i style="background:#c9c9c9"></i>취소</div><div><i style="background:#9aa7b1"></i>다른 담당자</div></div>';
@@ -507,6 +512,7 @@ function pageMap(){
   $('bRec').onclick=recommend;
   $('bSave').onclick=saveOrder;
   $('bNav').onclick=openNav;
+  $('bAddr').onclick=addrList;
   initMap();refreshMap();
 }
 /* ---------- 지도: 네이버 지도(Client ID 있을 때) 또는 OpenStreetMap ---------- */
@@ -751,6 +757,43 @@ function openNav(){
   modal('🧭 휴대폰 네비로 경로 열기','<div class="muted">'+esc(S.date)+' · '+esc(S.worker)+' · 저장된 순서대로 엽니다.</div>'+
     (S.dirty?'<div class="hint">순서를 바꾼 뒤 아직 저장하지 않았습니다. 화면에 보이는 순서로 엽니다.</div>':'')+h+
     '<div class="muted" style="margin-top:10px;font-size:12px">네이버 지도 앱이 설치된 휴대폰에서 열립니다. 첫 구간은 지금 내 위치에서 출발합니다. 네이버 지도는 경유지를 5곳까지만 받아서 6곳씩 나눴습니다.</div>');
+}
+/* ---------- 식사GO 배달 주소 출력: 담당자별, 배송 순서대로 ---------- */
+var ADDR_CSS='table.addr{width:100%;border-collapse:collapse;font-size:12px}table.addr th,table.addr td{border:1px solid #000;padding:4px 3px;text-align:center}'+
+  'table.addr th{background:#eef2f5}table.addr td.l{text-align:left}table.addr tr{page-break-inside:avoid}';
+function addrHtml(r){
+  var dt=function(v){v=+v||0;return v?(v>1?v+'개':'○'):'';};
+  return r.groups.map(function(g){
+    var unsaved=g.rows.filter(function(x){return !x.saved;}).length;
+    return '<div class="pg"><h2>식사GO 배달 주소 · '+esc(g.worker)+' <small>('+g.rows.length+'명)</small></h2>'+
+      '<div class="sub">배송 순서대로 · 기준일 '+esc(r.date)+(unsaved===g.rows.length?' · 저장된 배송 순서가 없어 읍면·이름 순 (배달 지도에서 「순서 저장」을 하면 그 순서로 나옴)':unsaved?' · 순서를 저장하지 않은 '+unsaved+'명은 뒤에 읍면·이름 순':'')+'</div>'+
+      '<table class="addr"><thead><tr><th style="width:6%">순번</th><th style="width:11%">이름</th><th style="width:6%">성별</th><th>주소</th><th style="width:15%">연락처</th>'+
+      '<th style="width:6%">화</th><th style="width:6%">목</th><th style="width:6%">금</th><th style="width:8%">바우처</th></tr></thead><tbody>'+
+      g.rows.map(function(x){return '<tr><td>'+x.no+'</td><td><b>'+esc(x.name)+'</b></td><td>'+esc(x.sex)+'</td><td class="l">'+esc(x.addr)+'</td><td>'+esc(x.phone)+'</td>'+
+        '<td>'+dt(x.days['화'])+'</td><td>'+dt(x.days['목'])+'</td><td>'+dt(x.days['금'])+'</td><td>'+(x.voucher?'○':'')+'</td></tr>';}).join('')+
+      '</tbody></table><div class="foot">출력일 '+ymd(new Date())+' · 화·목·금: 배달하는 날(조도 목요일은 금요일분까지 2개) · 바우처: 카드 결제</div></div>';}).join('');
+}
+function addrList(){
+  var w=S.me.role==='관리자'?S.worker:S.me.name;
+  call('배달주소록',S.token,w).then(function(r){
+    if(!r.groups.length){toast('배달담당이 정해진 대상자가 없습니다. 관리 → 담당 배정을 먼저 해 주세요.',true);return;}
+    var html=addrHtml(r);
+    var m=modal('식사GO 배달 주소 · '+(w==='*'?'전체 담당자 ('+r.groups.length+'명분, 한 사람당 한 장)':esc(w)),'<div class="addrPrev">'+html+'</div>','<button data-c>닫기</button> <button class="main" id="adPrint">🖨 출력</button>');
+    m.querySelector('.win').classList.add('wide');
+    m.querySelector('[data-c]').onclick=function(){m.remove();};
+    $('adPrint').onclick=function(){
+      var pw=window.open('','_blank');
+      if(!pw){toast('팝업이 막혀 있습니다. 이 사이트의 팝업을 허용해 주세요.',true);return;}
+      pw.document.write('<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>식사GO 배달 주소</title>'+
+        '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@500;700&display=swap">'+
+        '<style>@page{size:A4 portrait;margin:10mm}body{font-family:"Noto Sans KR",sans-serif;font-weight:500;margin:0;color:#000}'+
+        'h2{font-size:17px;font-weight:700;margin:0 0 3px}h2 small{font-size:13px;font-weight:500}.sub{font-size:11px;color:#444;margin-bottom:6px}'+
+        '.pg{page-break-after:always}.pg:last-child{page-break-after:auto}.foot{font-size:10px;color:#555;margin-top:4px}'+ADDR_CSS+'</style></head><body>'+html+'</body></html>');
+      pw.document.close();
+      var go=function(){try{pw.focus();pw.print();}catch(e){}};
+      if(pw.document.fonts&&pw.document.fonts.ready)pw.document.fonts.ready.then(function(){setTimeout(go,200);});else setTimeout(go,600);
+    };
+  });
 }
 function modal(title,body,foot){
   var m=document.createElement('div');m.className='modal';
@@ -1494,6 +1537,11 @@ var Demo=(function(){
   var holds=[];
   Demo['종결정리']=function(){var gone=[],pp=Demo['대상자목록']().people.map(function(p){if(p.end&&p.inCam){gone.push(p.name);return Object.assign({},p,{inCam:''});}return p;});
     return {removed:gone,people:pp,targets:Demo['불러오기']().targets};};
+  Demo['배달주소록']=function(tk,w){var d=Demo['불러오기'](),ws=w==='*'?d.workers:[w];
+    return {date:ymd(new Date()),groups:ws.map(function(x){var o=d.orders[x]||[],L=d.targets.filter(function(t){return t.worker===x;});
+      L.sort(function(a,b){var ia=o.indexOf(a.name),ib=o.indexOf(b.name);ia=ia<0?1e6:ia;ib=ib<0?1e6:ib;return ia-ib||(a.name<b.name?-1:1);});
+      return {worker:x,rows:L.map(function(t,i){var j=t.eup.indexOf('조도')>=0;return {no:i+1,name:t.name,sex:i%3?'여':'남',addr:t.addr,phone:'010-0000-00'+pad(i),eup:t.eup,
+        days:j?{'화':1,'목':2,'금':0}:t.days,voucher:i%5===1?1:0,saved:o.indexOf(t.name)>=0?1:0,sg:1};})};}).filter(function(g){return g.rows.length;})};};
   var auto={on:false,start:'',check:'',last:'',recent:[]};
   Demo['자동입력상태']=function(){return JSON.parse(JSON.stringify(auto));};
   Demo['자동입력설정']=function(tk,on){auto.on=!!on;auto.start=on?ymd(new Date()):'';return Demo['자동입력상태']();};
