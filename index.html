@@ -192,6 +192,7 @@ table.pp tr{cursor:pointer}
 .win.wide{max-width:680px}
 .form .days label{margin-right:12px;white-space:nowrap}
 .form .days input{width:auto}
+.form .days select{width:auto;margin-left:4px}
 .form .row2{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .form .row2 input,.form .row2 select{width:auto;flex:1;min-width:120px}
 .form .row2 input[type=radio],.form .row2 input[type=checkbox]{flex:none;min-width:0;width:auto;margin:0 4px 0 0}
@@ -1304,7 +1305,20 @@ function admCfg(){
 var KINDS=['기초생활수급자','차상위','기초연금'];
 var END_WHY=['사망','요양원·시설 입소','장기 입원','본인·가족 거절','전출(이사)','기타'];
 function age(b){if(!/^\d{4}-\d{2}-\d{2}$/.test(b||''))return '';var t=new Date(),a=t.getFullYear()-(+b.slice(0,4));if(ymd(t).slice(5)<b.slice(5))a--;return a;}
-function daysTxt(d){return ['화','목','금'].filter(function(k){return d&&d[k];}).join('·')||'-';}
+function daysTxt(d){return ['화','목','금'].filter(function(k){return d&&d[k];}).map(function(k){return k+(d[k]>1?' '+d[k]+'개':'');}).join('·')||'-';}
+/* 대상자 고치기: 제공 요일. 조도면은 「화요일 1개, 목요일 2개」처럼 개수로 (목요일에 금요일분까지) */
+function isJodoAddr(a){return /조도/.test(String(a||''));}
+function daysHtml(jodo,d){
+  d=d||{};
+  if(jodo){var cnt=function(k,v){return '<label>'+k+'요일 <select id="fN'+k+'">'+[0,1,2,3].map(function(n){return '<option value="'+n+'"'+(n===v?' selected':'')+'>'+(n?n+'개':'없음')+'</option>';}).join('')+'</select></label>';};
+    var t=d['화']!=null?+d['화']||0:+(S.d.cfg['조도화개수']||1),m=d['목']!=null?(+d['목']||0)+(+d['금']||0):+(S.d.cfg['조도목개수']||2);
+    return cnt('화',t)+cnt('목',m)+'<span class="muted">조도면: 목요일에 금요일분까지</span>';}
+  return ['화','목','금'].map(function(k){return '<label><input type="checkbox" id="fD'+k+'"'+(d[k]?' checked':'')+'> '+k+'요일</label>';}).join('')+'<span class="muted">조도면은 주소를 넣으면 개수로 바뀝니다</span>';
+}
+function daysRead(){
+  if($('fN화'))return {'화':+$('fN화').value,'목':+$('fN목').value,'금':0};
+  return {'화':$('fD화').checked?1:0,'목':$('fD목').checked?1:0,'금':$('fD금').checked?1:0};
+}
 function pagePeople(){
   $('main').innerHTML='<div class="ttl"><h3>대상자 관리</h3><span class="muted">원본: 식사GO 「대상자 명단」</span><span class="sp"></span><button class="main" id="pNew">+ 새 대상자</button></div>'+
     '<div class="tools"><input id="pFind" placeholder="이름·주소·읍면·연락처 검색" style="width:220px"> '+
@@ -1357,7 +1371,7 @@ function personForm(p){
     '<b>연락처</b><input id="fPhone" value="'+esc(p.phone)+'" placeholder="010-0000-0000">'+
     '<b>보호자</b><input id="fGuard" value="'+esc(p.guard)+'" placeholder="예: 딸 010-0000-0000">'+
     '<b>주소 *</b><input id="fAddr" value="'+esc(p.addr)+'" placeholder="예: 의신면 왕온로 20-7 (읍면부터)">'+
-    '<b>제공 요일</b><div class="days">'+['화','목','금'].map(function(k){return '<label><input type="checkbox" id="fD'+k+'"'+(p.days&&p.days[k]?' checked':'')+'> '+k+'요일</label>';}).join('')+'<span class="muted">조도는 목요일에 금요일분까지 2개</span></div>'+
+    '<b>제공 요일</b><div class="days" id="fDays">'+daysHtml(isJodoAddr(p.addr)||isJodoAddr(p.eup),nw&&(isJodoAddr(p.addr)||isJodoAddr(p.eup))?null:p.days)+'</div>'+
     '<b>제공 시작일</b><div class="row2"><input type="date" id="fStart" value="'+esc(p.start||'')+'">'+(!p.start&&p.startText?'<span class="muted">지금 값: '+esc(p.startText)+'</span>':'')+'<input id="fMeet" value="'+esc(p.meeting)+'" placeholder="회의 차수" style="max-width:110px"></div>'+
     '<b>바우처</b><div class="row2"><select id="fVo"><option value=""'+(p.voucher===''?' selected':'')+'>비움 (지난 기록 따름)</option><option value="1"'+(p.voucher===1?' selected':'')+'>예 · 카드결제</option><option value="0"'+(p.voucher===0?' selected':'')+'>아니오 · 진도군</option></select>'+
       '<span id="fVsW"><span class="muted">시작일</span> <input type="date" id="fVs" value="'+esc(p.vstart||'')+'"></span></div>'+
@@ -1370,13 +1384,14 @@ function personForm(p){
   document.body.appendChild(m);
   var close=function(){m.remove();};
   [].forEach.call(m.querySelectorAll('[data-x]'),function(b){b.onclick=close;});
+  $('fAddr').oninput=function(){var j=isJodoAddr(this.value);if(j!==!!$('fN화')){var cur=daysRead();$('fDays').innerHTML=daysHtml(j,j?null:{'화':cur['화']?1:0,'목':cur['목']?1:0,'금':cur['목']>1?1:0});}};
   var upd=function(){var e=m.querySelector('input[name=fEnd]:checked').value==='1';[].forEach.call(m.querySelectorAll('.eW'),function(x){x.style.display=e?'':'none';});
     $('fVsW').style.display=$('fVo').value==='1'?'':'none';$('fWhy2').style.display=$('fWhy').value==='기타'?'':'none';};
   [].forEach.call(m.querySelectorAll('input[name=fEnd]'),function(x){x.onchange=upd;});$('fVo').onchange=upd;$('fWhy').onchange=upd;upd();
   $('fSave').onclick=function(){
     var end=m.querySelector('input[name=fEnd]:checked').value==='1',why=$('fWhy').value==='기타'?($('fWhy2').value.trim()||'기타'):$('fWhy').value;
     var o={row:nw?null:p.row,orig:nw?'':p.name,name:$('fName').value.trim(),birth:$('fBirth').value,sex:$('fSex').value,kind:$('fKind').value,phone:$('fPhone').value.trim(),guard:$('fGuard').value.trim(),
-      addr:$('fAddr').value.trim(),days:{'화':$('fD화').checked?1:0,'목':$('fD목').checked?1:0,'금':$('fD금').checked?1:0},start:$('fStart').value||(!p.start&&p.startText?p.startText:''),
+      addr:$('fAddr').value.trim(),days:daysRead(),start:$('fStart').value||(!p.start&&p.startText?p.startText:''),
       meeting:$('fMeet').value.trim(),memo:$('fMemo').value,voucher:$('fVo').value===''?'':+$('fVo').value,vstart:$('fVs').value,end:end?1:0,endDate:end?$('fEd').value:'',endWhy:end?why:'',assign:$('fAs').value};
     if(!o.name||!o.birth||!o.addr){toast('성명·생년월일·주소는 꼭 넣어 주세요.',true);return;}
     if(!o.days['화']&&!o.days['목']&&!o.days['금']&&!end&&!confirm('제공 요일이 하나도 없습니다. 이대로 저장할까요?'))return;
