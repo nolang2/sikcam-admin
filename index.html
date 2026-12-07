@@ -298,8 +298,8 @@ var GAS = (typeof google!=='undefined'&&google.script&&google.script.run);
 var DEMO = !GAS && !API_URL;
 /* 서버 요청마다 걸린 시간 (관리 → 속도 기록) */
 var PERF=[];
-function perf(fn,t0,ms){
-  var t=Date.now()-t0;PERF.unshift({fn:fn,t:t,ms:ms==null?null:+ms,at:new Date()});if(PERF.length>40)PERF.length=40;
+function perf(fn,t0,ms,steps){
+  var t=Date.now()-t0;PERF.unshift({fn:fn,t:t,ms:ms==null?null:+ms,steps:steps||null,at:new Date()});if(PERF.length>40)PERF.length=40;
   try{console.log('[속도] '+fn+' '+(t/1000).toFixed(1)+'초'+(ms!=null?' (서버 '+(ms/1000).toFixed(1)+'초)':''));}catch(e){}
 }
 function api(fn){
@@ -309,7 +309,7 @@ function api(fn){
     if(GAS){google.script.run.withSuccessHandler(function(r){perf(fn,t0);res(r);}).withFailureHandler(function(e){rej(e);})[fn].apply(null,args);return;}
     fetch(API_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({fn:fn,args:args}),redirect:'follow'})
       .then(function(r){return r.json();})
-      .then(function(j){perf(fn,t0,j&&j.ms);if(j&&j.error)rej(new Error(j.error));else res(j.r);})
+      .then(function(j){perf(fn,t0,j&&j.ms,j&&j.steps);if(j&&j.error)rej(new Error(j.error));else res(j.r);})
       .catch(function(){rej(new Error('서버와 연결하지 못했습니다. 인터넷 연결을 확인해 주세요.'));});
   });
 }
@@ -796,7 +796,7 @@ function statusData(){
     if(w){var L=stopsFor(date,w);land=L.stops.filter(function(x){return x.kind==='land';}).map(function(x){return x.o;});cx=L.cx;}
     else{land=dayList(date,'').land.filter(function(o){return W.indexOf(o.t.worker)<0;});cx=[];}
     var items=land.map(function(o){var rs=byName[o.t.name]||[],ph=rs.filter(function(r){return r.mode!=='수기';});return {o:o,t:o.t,rec:ph[0]||rs[0]||null,n:ph.length};});
-    var extra=recs.filter(function(r){return !planned[r.name]&&(w?r.worker===w:W.indexOf(r.worker)<0);});
+    var extra=recs.filter(function(r){return !planned[r.name]&&(w?r.worker===w:W.indexOf(r.worker)<0)&&!(r.mode==='수기'&&(byName[r.name]||[]).some(function(q){return q.mode!=='수기';}));});
     if(items.length||cx.length||extra.length)gs.push({w:w,items:items,cx:cx,extra:extra});
   });
   return gs;
@@ -1205,9 +1205,9 @@ function admTab(t){if(t==='as')admAssign();else if(t==='fe')admFerry();else if(t
 function admPerf(){
   var h='<div class="box"><h4>속도 기록 <span class="muted" style="font-weight:500">(이 기기에서 이번에 연 뒤 서버 요청, 최근 40개)</span></h4>';
   if(!PERF.length)h+='<div class="empty">아직 기록이 없습니다.</div>';
-  else{h+='<table class="list"><tr><th>시각</th><th>요청</th><th>전체</th><th>서버 처리</th><th>오가는 시간</th></tr>';
+  else{h+='<table class="list"><tr><th>시각</th><th>요청</th><th>전체</th><th>서버 처리</th><th>오가는 시간</th><th>오래 걸린 단계</th></tr>';
     PERF.forEach(function(p){var f=function(ms){return ms==null?'-':(ms/1000).toFixed(1)+'초';};
-      h+='<tr><td>'+pad(p.at.getHours())+':'+pad(p.at.getMinutes())+':'+pad(p.at.getSeconds())+'</td><td class="l">'+esc(p.fn)+'</td><td><b>'+f(p.t)+'</b></td><td>'+f(p.ms)+'</td><td>'+(p.ms==null?'-':f(p.t-p.ms))+'</td></tr>';});
+      h+='<tr><td>'+pad(p.at.getHours())+':'+pad(p.at.getMinutes())+':'+pad(p.at.getSeconds())+'</td><td class="l">'+esc(p.fn)+'</td><td><b>'+f(p.t)+'</b></td><td>'+f(p.ms)+'</td><td>'+(p.ms==null?'-':f(p.t-p.ms))+'</td><td class="l"><small>'+(p.steps||[]).slice(0,4).map(function(x){return esc(x[0])+' '+f(x[1]);}).join(' · ')+'</small></td></tr>';});
     h+='</table>';}
   h+='</div><div class="hint">「서버 처리」는 구글 시트를 읽고 쓰는 데 걸린 시간, 「오가는 시간」은 인터넷으로 구글 서버까지 다녀오는 시간입니다. 느릴 때 이 표를 캡처해 보내 주시면 어디가 느린지 바로 알 수 있습니다.</div>';
   $('adm').innerHTML=h;
