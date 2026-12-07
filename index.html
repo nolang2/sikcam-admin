@@ -1237,7 +1237,7 @@ function pageStats(){
   if(!S.st.from){S.st.from=ym+'-01';S.st.to=ym+'-'+pad(last);}
   $('main').innerHTML='<div class="ttl"><h3>실적·청구</h3><span class="sp"></span>'+
     '<input type="month" id="tMonth" value="'+ym+'"> <input type="date" id="tFrom" value="'+S.st.from+'"> ~ <input type="date" id="tTo" value="'+S.st.to+'"> <button class="main" id="tLoad">불러오기</button></div>'+
-    '<div class="tabs" id="tTabs"><button data-t="m">월별 실적</button><button data-t="b">청구세부내역서</button><button data-t="c">개인별 청구서</button><button data-t="r">개인별 영수증 (자부담)</button></div>'+
+    '<div class="tabs" id="tTabs"><button data-t="m">월별 실적</button><button data-t="b">청구세부내역서</button><button data-t="c">개인별 청구서</button><button data-t="r">개인별 영수증 (자부담)</button><button data-t="k">카드 결제 목록</button></div>'+
     '<div class="tools" id="tTools"></div><div id="printArea"></div>';
   $('tMonth').onchange=function(){var v=this.value;if(!v)return;var q=v.split('-'),l=new Date(+q[0],+q[1],0).getDate();S.st.ym=v;S.st.from=v+'-01';S.st.to=v+'-'+pad(l);$('tFrom').value=S.st.from;$('tTo').value=S.st.to;loadStats();};
   $('tFrom').onchange=function(){S.st.from=this.value;};$('tTo').onchange=function(){S.st.to=this.value;};
@@ -1264,6 +1264,11 @@ function renderStats(){
   var r=S.sd;if(!r){$('printArea').innerHTML='';return;}
   var T=statsCalc(),c=r.cfg,tab=S.st.tab,per=dotDate(r.from)+' ~ '+dotDate(r.to),title=esc(c['청구서제목']||'식사GO 서비스'),html='';
   var pp=r.people,tools='<span class="muted">'+per+'</span><span class="sp"></span>';
+  if(tab==='k'){
+    var kn={};(r.cards||[]).forEach(function(x){kn[x.name]=1;});
+    tools+='<select id="tWho"><option value="">전체 '+Object.keys(kn).length+'명</option><option value="@hold"'+(S.st.who==='@hold'?' selected':'')+'>결제 보류만</option>'+
+      Object.keys(kn).sort().map(function(n){return '<option'+(n===S.st.who?' selected':'')+'>'+esc(n)+'</option>';}).join('')+'</select> ';
+  }
   if(tab==='c'||tab==='r'){
     var cand=tab==='c'?pp.filter(function(p){return p.gun>0;}):pp.filter(function(p){return p.self&&p.total>0;});
     tools+='<select id="tWho"><option value="">전체 '+cand.length+'명 (1명 1장)</option>'+cand.map(function(p){return '<option'+(p.name===S.st.who?' selected':'')+'>'+esc(p.name)+'</option>';}).join('')+'</select> '+
@@ -1291,6 +1296,21 @@ function renderStats(){
     pp.forEach(function(p,i){html+='<tr><td>'+(i+1)+'</td><td>'+esc(p.name)+(p.unknown?' <small style="color:var(--no)">명단 없음</small>':'')+'</td><td>'+esc(p.eup)+'</td><td class="r">'+p.total+'</td><td class="r">'+(p.card||'')+'</td><td class="r">'+p.gun+'</td><td class="r">'+(p.selfAll?won(p.selfAll):'')+'</td><td class="r">'+won(p.amt)+'</td><td class="r">'+won(p.claim)+'</td><td class="l">'+Object.keys(p.workers).map(function(w){return esc(w)+' '+p.workers[w];}).join(', ')+'</td></tr>';});
     html+='<tr class="tot"><td colspan="3">합계</td><td class="r">'+T.total+'</td><td class="r">'+T.card+'</td><td class="r">'+T.gun+'</td><td class="r">'+won(T.selfAll)+'</td><td class="r">'+won(T.amt)+'</td><td class="r">'+won(T.claim)+'</td><td></td></tr></table>'+
       '<div class="foot">배달비 단가·픽업비는 관리 → 설정에서 바꿀 수 있습니다. 출력일 '+ymd(new Date())+'</div></div>';
+  } else if(tab==='k'){
+    // 카드(바우처) 결제 목록: 카드 단말기 결제 내역과 날짜별로 맞춰 보기
+    var cl=(r.cards||[]).filter(function(x){return !S.st.who||(S.st.who==='@hold'?x.hold==='보류':x.name===S.st.who);});
+    var kn2=0,hn=0,by={};cl.forEach(function(x){kn2+=x.n;if(x.hold==='보류')hn+=x.n;var b=by[x.name]||(by[x.name]={name:x.name,n:0,days:0,hold:0});b.n+=x.n;b.days++;if(x.hold==='보류')b.hold+=x.n;});
+    var st=function(x){return x.hold==='보류'?'<b style="color:#b25e00">결제 보류</b>':x.hold==='결제함'?'보류 → 결제함'+(x.paidAt?' <small>('+esc(x.paidAt.slice(5))+')</small>':''):'결제';};
+    html+='<div class="page port"><h1>카드(바우처) 결제 목록</h1><div class="meta"><span>'+esc(c['기관명']||'')+(S.st.who?' · '+(S.st.who==='@hold'?'결제 보류만':esc(S.st.who)):'')+'</span><span><b>'+per+'</b></span></div>'+
+      '<p style="margin:0 0 8px">카드 '+kn2+'식 · '+Object.keys(by).length+'명 · '+cl.length+'건'+(hn?' · <b style="color:#b25e00">결제 보류 '+hn+'식</b>':'')+'</p>'+
+      '<table class="rp"><thead><tr><th style="width:7%">번호</th><th style="width:17%">날짜</th><th>성명</th><th style="width:9%">식수</th><th style="width:15%">배달인력</th><th style="width:20%">결제</th><th style="width:10%">확인</th></tr></thead>';
+    cl.forEach(function(x,i){html+='<tr><td>'+(i+1)+'</td><td>'+esc(x.date.slice(5))+' ('+dayName(x.date)+')</td><td>'+esc(x.name)+'</td><td class="r">'+x.n+'</td><td>'+esc(x.worker)+'</td><td>'+st(x)+'</td><td></td></tr>';});
+    if(!cl.length)html+='<tr><td colspan="7" class="empty">이 기간 카드 결제가 없습니다.</td></tr>';
+    html+='<tr class="tot"><td colspan="3">합계</td><td class="r">'+kn2+'</td><td colspan="3"></td></tr></table>';
+    var bl=Object.keys(by).sort().map(function(k){return by[k];});
+    if(bl.length>1){html+='<h3 style="margin:14px 0 6px;font-size:14px">사람별</h3><table class="rp"><thead><tr><th>성명</th><th>카드 식수</th><th>결제한 날</th><th>결제 보류</th></tr></thead>'+
+      bl.map(function(b){return '<tr><td>'+esc(b.name)+'</td><td class="r">'+b.n+'</td><td class="r">'+b.days+'일</td><td class="r">'+(b.hold?'<b style="color:#b25e00">'+b.hold+'식</b>':'')+'</td></tr>';}).join('')+'</table>';}
+    html+='<div class="foot">식사GO 「제공내역」 카드결제(D열)=1인 줄 · 결제 보류는 도시락 입력에서 「카드 보류」로 저장한 것 · 확인 칸은 카드 단말기 내역과 맞춰 볼 때 쓰세요. 출력일 '+ymd(new Date())+'</div></div>';
   } else if(tab==='b'){
     var g=pp.filter(function(p){return p.gun>0;});
     html+='<div class="page port"><h1>청구 세부내역서</h1><div class="meta"><span>'+esc(c['기관명']||'')+' · 진도군 청구분 (카드결제 제외)</span><span><b>'+per+'</b></span></div>'+
@@ -1624,7 +1644,9 @@ var Demo=(function(){
             var x=wk[w]||(wk[w]={name:w,rows:0,visits:0,days:{}});x.rows+=n;x.visits++;x.days[ds]=1;}
           d.setDate(d.getDate()+1);}});
       var c=Object.assign({},cfg,{'식사단가':'11000','본인부담단가':'2200','배달비단가':'이배달:3300, 박배달:2500, 조도배달:4000','방문기준배달인력':'조도배달','픽업비':'조도배달:10000','청구서제목':'지역사회 통합돌봄 사업-식사GO 서비스','청구서작성인':'사회복지사 홍길동','기관주소':'전라남도 진도군 의신면 왕온로 20-7','기관전화':'1551-1266','자부담계좌':'농협 000-0000-0000-00'});
-      return {from:from,to:to,people:Object.keys(per).sort().map(function(k){return per[k];}),workers:Object.keys(wk).map(function(k){var x=wk[k];return {name:x.name,rows:x.rows,visits:x.visits,days:Object.keys(x.days).length};}),cfg:c};},
+      var cards=[];Object.keys(per).forEach(function(k){var p=per[k];if(p.card)p.datesAll.forEach(function(d,j){if(j%(p.total/p.card|0||1)===0&&cards.length<400)cards.push({date:d,name:p.name,n:1,worker:Object.keys(p.workers)[0],hold:j===0&&p.name==='김OO'?'보류':'',paidAt:''});});});
+      cards.sort(function(a,b){return a.date<b.date?-1:a.date>b.date?1:(a.name<b.name?-1:1);});
+      return {from:from,to:to,cards:cards,people:Object.keys(per).sort().map(function(k){return per[k];}),workers:Object.keys(wk).map(function(k){var x=wk[k];return {name:x.name,rows:x.rows,visits:x.visits,days:Object.keys(x.days).length};}),cfg:c};},
     '배달현황':function(tk,date){var ed=effDays(date),rec=[],k=0;
       T.forEach(function(t){if(!t.lat||!ed.some(function(dn){return t.days[dn]&&!(t.eup.indexOf('조도')>=0&&dn==='금');}))return;if(k++%3===2)return;
         rec.push({name:t.name,worker:t.worker,time:pad(11+Math.floor(k/3))+':'+pad((k*7)%60),lat:t.lat+0.0003,lng:t.lng+0.0002,acc:'12',mode:'자동',photo:'https://drive.google.com/'});});
