@@ -1335,7 +1335,12 @@ function renderPeople(){
       '<td>'+esc(p.birth)+(age(p.birth)!==''?' <small class="muted">('+age(p.birth)+')</small>':'')+'</td><td>'+esc(p.eup)+'</td><td>'+esc(p.kind)+'</td><td>'+daysTxt(p.days)+'</td>'+
       '<td>'+esc(p.start||p.startText||'')+'</td><td>'+(p.end?'<span class="tag no">종결</span> '+esc(p.endDate||''):'<span class="tag ok">이용 중</span>')+'</td>'+
       '<td>'+esc(p.assign||'')+'</td><td>'+esc(p.phone)+'</td><td class="l muted" style="max-width:220px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+esc(p.memo||'')+'</td></tr>';});
-  $('pTbl').innerHTML=rows.length?h+'</table>':'<div class="empty">해당하는 분이 없습니다.</div>';
+  var left=r.people.filter(function(p){return p.end&&p.inCam;}).length;
+  $('pTbl').innerHTML=(left?'<div class="hint" style="margin-bottom:10px">식사캠 「대상자」 탭에 서비스 종결된 분 <b>'+left+'명</b>이 남아 있습니다. 사이트의 지도·관리에는 나오지 않지만 식사캠 앱 목록에는 남습니다. <button id="pEndClean">식사캠 명단에서 빼기</button></div>':'')+
+    (rows.length?h+'</table>':'<div class="empty">해당하는 분이 없습니다.</div>');
+  if($('pEndClean'))$('pEndClean').onclick=function(){
+    if(!confirm('식사캠 「대상자」 탭에서 서비스 종결된 '+left+'명을 지웁니다. (식사GO 명단은 그대로)\n식사캠 시트의 「대상자 가져오기」를 한 것과 같은 결과입니다. 진행할까요?'))return;
+    call('종결정리',S.token).then(function(x){S.pp.people=x.people;S.d.targets=x.targets;toast(x.removed.length+'명을 식사캠 명단에서 뺐습니다.'+(x.removed.length?' ('+x.removed.join(', ')+')':''));renderPeople();});};
   $('pCnt').textContent='이용 중 '+on+'명 · 종결 '+(r.people.length-on)+'명 · 보이는 줄 '+n;
   [].forEach.call($('pTbl').querySelectorAll('tr[data-r]'),function(tr){tr.onclick=function(){var rw=+tr.getAttribute('data-r');personForm(r.people.filter(function(p){return p.row===rw;})[0]);};});
 }
@@ -1472,6 +1477,8 @@ var Demo=(function(){
     r.manual=man[date]||{};return r;};
   Demo['입력저장']=function(tk,date,list){var x=fSave(tk,date,list),m={};list.forEach(function(it){if(it.manual)m[it.name]={worker:it.worker,by:'관리자',at:ymd(new Date())+' 13:00'};});man[date]=m;x.manual=Object.keys(m).length;return x;};
   var holds=[];
+  Demo['종결정리']=function(){var gone=[],pp=Demo['대상자목록']().people.map(function(p){if(p.end&&p.inCam){gone.push(p.name);return Object.assign({},p,{inCam:''});}return p;});
+    return {removed:gone,people:pp,targets:Demo['불러오기']().targets};};
   var auto={on:false,start:'',check:'',last:'',recent:[]};
   Demo['자동입력상태']=function(){return JSON.parse(JSON.stringify(auto));};
   Demo['자동입력설정']=function(tk,on){auto.on=!!on;auto.start=on?ymd(new Date()):'';return Demo['자동입력상태']();};
