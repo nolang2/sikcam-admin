@@ -202,6 +202,8 @@ table.addr{width:100%;border-collapse:collapse;font-size:12.5px;min-width:620px}
 .form .row2 input[type=radio],.form .row2 input[type=checkbox]{flex:none;min-width:0;width:auto;margin:0 4px 0 0}
 .form .row2 label{display:inline-flex;align-items:center;margin-right:14px;white-space:nowrap}
 .form small{color:var(--sub);grid-column:2}
+.mvn{color:var(--sea);font-weight:700}
+table.list tr.off td{color:#999}
 .tabs{display:flex;gap:2px;margin:6px 0 0;border-bottom:2px solid var(--top)}
 .tabs button{border-radius:3px 3px 0 0;border-bottom:none}
 .tabs button.on{background:var(--top);color:#fff;border-color:var(--top)}
@@ -301,6 +303,7 @@ function isJodo(t){var key=(S.d.cfg['조도읍면']||'조도');return String(t.e
 var API_URL = 'https://script.google.com/macros/s/AKfycbzVLLHrOvt3UNbd3yc1sV7hqjr1pVR8grUG8M_NIJxw4q3Jrn0Ab-5JLIxlfJJfEWKKrA/exec';   // ← GitHub Pages에 올릴 때 Apps Script 웹 앱 주소(/exec)를 넣으세요
 var GAS = (typeof google!=='undefined'&&google.script&&google.script.run);
 var DEMO = !GAS && !API_URL;
+var DEMO_MOVES = [{from:'2026-12-25',to:'2026-12-21',memo:'성탄절',by:'관리자',at:'2026-12-07 15:00'}];
 /* 서버 요청마다 걸린 시간 (관리 → 속도 기록) */
 var PERF=[];
 function perf(fn,t0,ms,steps){
@@ -373,11 +376,27 @@ function start(pre){
     go(S.page);
   });
 }
-function nextDeliveryDay(s){ // 오늘이 배달 요일이 아니면 다음 배달 요일
+function nextDeliveryDay(s){ // 오늘이 배달하는 날이 아니면 다음 배달하는 날 (배달일 바꾸기 반영)
   var d=parseYmd(s);
-  for(var i=0;i<7;i++){if(['화','목','금'].indexOf(DAYS[d.getDay()])>=0)return ymd(d);d.setDate(d.getDate()+1);}
+  for(var i=0;i<14;i++){if(isDeliv(ymd(d)))return ymd(d);d.setDate(d.getDate()+1);}
   return s;
 }
+/* 배달일 바꾸기(공휴일 등): S.d.moves = [{from, to, memo}] */
+function moves(){return (S.d&&S.d.moves)||[];}
+function effDays(date){ // 그날 배달하는 요일분. 예: 12-25(금)을 12-21(월)로 옮기면 12-21 → ['금'], 12-25 → []
+  var r=[],W=['화','목','금'],mv=moves();
+  if(!mv.some(function(m){return m.from===date;})){var dn=dayName(date);if(W.indexOf(dn)>=0)r.push(dn);}
+  mv.forEach(function(m){if(m.to===date){var d2=dayName(m.from);if(W.indexOf(d2)>=0&&r.indexOf(d2)<0)r.push(d2);}});
+  return r;
+}
+function isDeliv(date){return effDays(date).length>0;}
+function moveNote(date){ // 화면에 보일 설명
+  var mv=moves(),out=mv.filter(function(m){return m.from===date;})[0],ins=mv.filter(function(m){return m.to===date;});
+  if(out)return '이 날 배달은 '+out.to+' ('+dayName(out.to)+')로 옮겼습니다'+(out.memo?' · '+out.memo:'');
+  if(ins.length)return ins.map(function(m){return m.from+' ('+dayName(m.from)+') 배달분을 이 날 합니다'+(m.memo?' · '+m.memo:'');}).join(', ');
+  return '';
+}
+function notDelivMsg(date){var n=moveNote(date);return n||('배달 요일(화·목·금)이 아닙니다');}
 
 /* ---------- 화면 전환 ---------- */
 [].forEach.call(document.querySelectorAll('#nav button'),function(b){b.onclick=function(){if(S.page==='map'&&S.dirty===true&&!confirm('저장하지 않은 순서가 있습니다. 다른 화면으로 갈까요?'))return;go(b.getAttribute('data-p'));};});
@@ -397,17 +416,15 @@ function go(p){
    - 조도: 화 1개, 목 2개(금요일분 포함), 금 없음 → 진도항에서 배에 실음
    - 취소된 개수만큼 빼기
    ========================================================= */
-function cancelCount(date,name){
-  var n=0;S.d.cancels.forEach(function(c){if(c.date===date&&c.name===name&&c.state!=='복구')n+=(+c.count||1);});return n;
+function cancelCount(date,name){ // 옮겨 온 원래 날짜에 받은 취소도 셈
+  var ds=[date];moves().forEach(function(m){if(m.to===date)ds.push(m.from);});
+  var n=0;S.d.cancels.forEach(function(c){if(ds.indexOf(c.date)>=0&&c.name===name&&c.state!=='복구')n+=(+c.count||1);});return n;
 }
 function dueCount(t,date){
-  var dn=dayName(date);
-  if(isJodo(t)){
-    if(dn==='화')return +(S.d.cfg['조도화개수']||1);
-    if(dn==='목')return +(S.d.cfg['조도목개수']||2);
-    return 0;
-  }
-  return (dn==='화'||dn==='목'||dn==='금')&&t.days[dn]?1:0;
+  return effDays(date).reduce(function(n,dn){
+    if(isJodo(t))return n+(dn==='화'?+(S.d.cfg['조도화개수']||1):dn==='목'?+(S.d.cfg['조도목개수']||2):0);
+    return n+(t.days[dn]?1:0);
+  },0);
 }
 function dayList(date,worker){ // {land:[...], sea:[...], cx:[...]}
   var r={land:[],sea:[],cx:[]};
@@ -606,11 +623,11 @@ function refreshMap(){
 }
 function renderStops(){
   legendOne();
-  var dn=dayName(S.date),deliv=['화','목','금'].indexOf(dn)>=0;
+  var dn=dayName(S.date),deliv=isDeliv(S.date),mvn=moveNote(S.date);
   var land=0,sea=0,meals=0;S.stops.forEach(function(s){if(s.kind==='land'){land++;meals+=s.o.left;}else{sea+=s.list.length;meals+=s.count;}});
   var noPos=S.stops.filter(function(s){return !has(s);}).length;
-  $('dSum').innerHTML=!deliv?'<b>'+esc(S.date)+' ('+dn+')</b>은 배달 요일(화·목·금)이 아닙니다.':
-    '<b>'+esc(S.date)+' ('+dn+')</b> · '+esc(S.worker||'담당자 없음')+'<br>배달 '+land+'곳'+(sea?' + 진도항 배 싣기 '+sea+'명분':'')+' · 도시락 <b>'+meals+'개</b>'+
+  $('dSum').innerHTML=!deliv?'<b>'+esc(S.date)+' ('+dn+')</b> · '+esc(notDelivMsg(S.date))+'.':
+    '<b>'+esc(S.date)+' ('+dn+')</b> · '+esc(S.worker||'담당자 없음')+(mvn?'<br><span class="mvn">📅 '+esc(mvn)+'</span>':'')+'<br>배달 '+land+'곳'+(sea?' + 진도항 배 싣기 '+sea+'명분':'')+' · 도시락 <b>'+meals+'개</b>'+
     (S.stops.length?' · 약 '+routeKm().toFixed(1)+'km':'')+
     (S.cx.length?'<br><span style="color:var(--no)">취소 '+S.cx.length+'명: '+S.cx.map(function(o){return esc(o.t.name);}).join(', ')+'</span>':'')+
     (noPos?'<br><span style="color:var(--cur)">위치 없는 곳 '+noPos+'곳은 지도에 안 보이고 맨 뒤에 둡니다.</span>':'');
@@ -639,13 +656,13 @@ function renderStops(){
   });
 }
 function renderAll(){
-  var gs=groupsFor(S.date),dn=dayName(S.date),deliv=['화','목','금'].indexOf(dn)>=0;
+  var gs=groupsFor(S.date),dn=dayName(S.date),deliv=isDeliv(S.date),mvn=moveNote(S.date);
   S.groups=gs;S.stops=[];S.cx=[];S.dirty=false;
   ['bRec','bSave','bNav'].forEach(function(id){$(id).classList.add('hide');});$('allHint').classList.remove('hide');$('dirty').classList.add('hide');
   var land=0,meals=0,cx=0,un=0;
   gs.forEach(function(g){cx+=g.cx.length;g.stops.forEach(function(s){if(s.kind==='land'){land++;meals+=s.o.left;if(!g.w)un++;}});});
-  $('dSum').innerHTML=!deliv?'<b>'+esc(S.date)+' ('+dn+')</b>은 배달 요일(화·목·금)이 아닙니다.':
-    '<b>'+esc(S.date)+' ('+dn+')</b> · 전체 담당자<br>배달 '+land+'곳 · 도시락 <b>'+meals+'개</b> · 담당자 '+gs.filter(function(g){return g.w;}).length+'명'+
+  $('dSum').innerHTML=!deliv?'<b>'+esc(S.date)+' ('+dn+')</b> · '+esc(notDelivMsg(S.date))+'.':
+    '<b>'+esc(S.date)+' ('+dn+')</b> · 전체 담당자'+(mvn?'<br><span class="mvn">📅 '+esc(mvn)+'</span>':'')+'<br>배달 '+land+'곳 · 도시락 <b>'+meals+'개</b> · 담당자 '+gs.filter(function(g){return g.w;}).length+'명'+
     (cx?'<br><span style="color:var(--no)">취소 '+cx+'명</span>':'')+(un?'<br><span style="color:var(--cur)">담당이 없는 곳 '+un+'곳 (관리 → 담당 배정)</span>':'');
   var h='';
   gs.forEach(function(g){
@@ -719,7 +736,7 @@ function renderFerry(){
   var tm=list.map(function(f){var c='';if(today&&f.time<hm)c='past';else if(today&&!nextSet){c='next';nextSet=true;}
     return '<span class="'+c+'" title="'+esc(f.ship||'')+'">'+esc(f.time)+(f.note?'<small> '+esc(f.note)+'</small>':'')+'</span>';}).join('');
   box.innerHTML='<h4>🚢 진도항 → 조도(창유) 배 시간 · '+se+'</h4>'+(island?'<small>진도항 출항 시각입니다. 창유항 도착은 보통 30~40분 뒤입니다.</small>':'')+'<div class="tm">'+(tm||'<small>배 시간이 없습니다. 관리 → 배 시간에서 넣어 주세요.</small>')+'</div>'+
-    '<small>'+(dayName(S.date)==='목'?'목요일은 금요일분까지 2개씩 싣습니다. ':'')+'출항 전 매표소에 확인하세요. '+esc(S.d.cfg['배연락처']||'')+'</small>';
+    '<small>'+(effDays(S.date).indexOf('목')>=0?'목요일분은 금요일분까지 2개씩 싣습니다. ':'')+'출항 전 매표소에 확인하세요. '+esc(S.d.cfg['배연락처']||'')+'</small>';
   box.classList.remove('hide');box2.innerHTML=box.innerHTML;
 }
 
@@ -847,12 +864,12 @@ function statusData(){
 }
 function renderStatus(){
   if(!$('sSum'))return;
-  var dn=dayName(S.sdate),deliv=['화','목','금'].indexOf(dn)>=0;
+  var dn=dayName(S.sdate),deliv=isDeliv(S.sdate),mvn=moveNote(S.sdate);
   if(!S.rec){$('sSum').innerHTML='불러오는 중…';return;}
   var gs=statusData(),tot=0,done=0,cx=0,ex=0;
   gs.forEach(function(g){tot+=g.items.length;g.items.forEach(function(it){if(it.rec)done++;});cx+=g.cx.length;ex+=g.extra.length;});
   var pct=tot?Math.round(done*100/tot):0;
-  $('sSum').innerHTML='<b>'+esc(S.sdate)+' ('+dn+')</b>'+(deliv?'':' · 배달 요일이 아닙니다')+'<br>'+
+  $('sSum').innerHTML='<b>'+esc(S.sdate)+' ('+dn+')</b>'+(mvn?'<br><span class="mvn">📅 '+esc(mvn)+'</span>':deliv?'':' · 배달 요일이 아닙니다')+'<br>'+
     '배달 예정 '+tot+'곳 · 완료 <b>'+done+'</b> · 남음 '+(tot-done)+(cx?' · 취소 '+cx:'')+(ex?' · 예정 밖 기록 '+ex:'')+
     '<div class="bar"><div style="width:'+pct+'%"></div></div><span class="muted">'+pct+'% · '+(S.recAt?pad(S.recAt.getHours())+':'+pad(S.recAt.getMinutes())+' 기준':'')+'</span>';
   var h='',multi=S.sworker==='*';
@@ -911,7 +928,7 @@ function pageCancel(){
   $('cSave').onclick=function(){
     var n=$('cName').value,dt=$('cDate').value;
     if(!n||!dt){toast('대상자와 날짜를 골라 주세요',true);return;}
-    var t=findT(n);if(!dueCount(t,dt)){toast(n+' 님은 '+dt+'('+dayName(dt)+')에 배달이 없습니다.',true);return;}
+    var t=findT(n);if(!dueCount(t,dt)){toast(n+' 님은 '+dt+'('+dayName(dt)+')에 배달이 없습니다.'+(moveNote(dt)?' '+moveNote(dt)+'.':''),true);return;}
     if(dueCount(t,dt)-cancelCount(dt,n)<=0){toast(n+' 님 '+dt+' 도시락은 이미 모두 취소되어 있습니다.',true);return;}
     call('취소등록',S.token,{date:dt,name:n,count:+$('cCount').value,reason:$('cReason').value,memo:$('cMemo').value.trim(),by:$('cBy').value.trim()}).then(function(r){
       S.d.cancels=r.cancels;toast(n+' 님 '+dt+' 도시락을 취소했습니다.');$('cMemo').value='';updDue();listCancel();});
@@ -922,9 +939,10 @@ function pageCancel(){
 function findT(n){for(var i=0;i<S.d.targets.length;i++)if(S.d.targets[i].name===n)return S.d.targets[i];return null;}
 function updDue(){
   var n=$('cName').value,dt=$('cDate').value,t=n&&findT(n);
-  if(!t||!dt){$('cDue').textContent=dt?'('+dayName(dt)+')':'';$('cCount').innerHTML='<option>1</option>';return;}
+  var mvn=dt?moveNote(dt):'';
+  if(!t||!dt){$('cDue').innerHTML=dt?'('+dayName(dt)+')'+(mvn?' <span class="mvn">'+esc(mvn)+'</span>':''):'';$('cCount').innerHTML='<option>1</option>';return;}
   var due=dueCount(t,dt),cx=cancelCount(dt,n),left=due-cx;
-  $('cDue').innerHTML='('+dayName(dt)+') '+(due?'도시락 '+due+'개'+(isJodo(t)?' · 조도':'')+(cx?' · 이미 '+cx+'개 취소':'')+' · 담당 '+esc(t.worker||'없음'):'<span style="color:var(--no)">이 날은 배달이 없습니다</span>');
+  $('cDue').innerHTML='('+dayName(dt)+') '+(due?'도시락 '+due+'개'+(isJodo(t)?' · 조도':'')+(cx?' · 이미 '+cx+'개 취소':'')+' · 담당 '+esc(t.worker||'없음')+(mvn?' · <span class="mvn">'+esc(mvn)+'</span>':''):'<span style="color:var(--no)">'+esc(mvn||'이 날은 배달이 없습니다')+'</span>');
   var o='';for(var i=1;i<=Math.max(1,left);i++)o+='<option>'+i+'</option>';$('cCount').innerHTML=o;$('cCount').value=String(Math.max(1,left));
 }
 function listCancel(){
@@ -959,7 +977,7 @@ function pageSign(){
   $('sPrint').onclick=function(){window.print();};
   renderSign();
 }
-function monthDates(ym){var p=ym.split('-'),d=new Date(+p[0],+p[1]-1,1),r=[];while(d.getMonth()===+p[1]-1){var dn=DAYS[d.getDay()];if(dn==='화'||dn==='목'||dn==='금')r.push(ymd(d));d.setDate(d.getDate()+1);}return r;}
+function monthDates(ym){var p=ym.split('-'),d=new Date(+p[0],+p[1]-1,1),r=[];while(d.getMonth()===+p[1]-1){if(isDeliv(ymd(d)))r.push(ymd(d));d.setDate(d.getDate()+1);}return r;}
 function renderSign(){
   var ym=$('sMonth').value,wsel=$('sWorker').value,mode=$('sMode').value,d=S.d;
   if(!ym)return;
@@ -1043,9 +1061,11 @@ function plannedCount(p,date){
   if(p.end)return 0;
   if(p.start&&!/^\d{4}-/.test(p.start))return 0;      // 「미제공」 등
   if(p.start&&p.start>date)return 0;
-  var dn=dayName(date);
-  if(isJodoName(p.eup)){if(dn==='화')return p.days['화'];if(dn==='목')return p.days['목']+p.days['금'];return 0;}
-  return (dn==='화'||dn==='목'||dn==='금')?p.days[dn]:0;
+  var jo=isJodoName(p.eup);
+  return effDays(date).reduce(function(n,dn){ // 배달일 바꾸기 반영
+    if(jo)return n+(dn==='화'?p.days['화']:dn==='목'?p.days['목']+p.days['금']:0);
+    return n+(p.days[dn]||0);
+  },0);
 }
 function inputRow(p,plan,added){
   var r=S.inp,e=r.entered[p.name],ph=r.photos[p.name],la=r.last[p.name],cx=cancelCount(r.date,p.name),mn=(r.manual||{})[p.name];
@@ -1074,7 +1094,8 @@ function renderInput(){
   var r=S.inp,rows=S.irows||[];if(!r)return;
   var dn=dayName(r.date),on=0,meals=0,card=0,plan=0,noPh=0,cPh=0,cMan=0,hold=0;
   rows.forEach(function(x){if(x.plan)plan++;if(x.n){on++;meals+=x.n;if(x.card){card+=x.n;if(x.hold)hold+=x.n;}if(x.photo)cPh++;else if(x.manual)cMan++;}if(x.plan&&!x.photo)noPh++;});
-  $('iInfo').innerHTML='<b>'+esc(r.date)+' ('+dn+')</b>'+(['화','목','금'].indexOf(dn)<0?' · 배달 요일이 아닙니다':'')+
+  var mvn=moveNote(r.date);
+  $('iInfo').innerHTML='<b>'+esc(r.date)+' ('+dn+')</b>'+(mvn?' · <span class="mvn">📅 '+esc(mvn)+'</span>':!isDeliv(r.date)?' · 배달 요일이 아닙니다':'')+
     '<br>예정 '+plan+'명 · 제공 <b>'+on+'명 '+meals+'식</b> (카드 '+card+'식'+(hold?' 중 <span style="color:var(--cur)">결제 보류 '+hold+'식</span>':'')+' · 진도군 '+(meals-card)+'식)'+
     '<br>배달 확인: 식사캠 사진 '+cPh+'명 · 수기 '+cMan+'명'+(on-cPh-cMan?' · <span style="color:var(--cur)">확인 안 됨 '+(on-cPh-cMan)+'명</span>':'')+
     (r.enteredRows?'<br><span style="color:var(--cur)">이 날짜는 「제공내역」에 이미 '+r.enteredRows+'줄 있습니다. 저장하면 이 날짜 기록을 지금 화면 내용으로 바꿉니다.</span>':'<br><span class="muted">아직 「제공내역」에 이 날짜 기록이 없습니다.</span>');
@@ -1243,11 +1264,47 @@ function renderStats(){
    ========================================================= */
 function pageAdmin(){
   $('main').innerHTML='<div class="ttl"><h3>관리</h3></div>'+
-    '<div class="tools"><button data-t="as" class="main">담당 배정·위치</button><button data-t="fe">배 시간</button><button data-t="cf">설정</button><button data-t="au">사진 자동 입력</button><button data-t="pf">속도 기록</button></div><div id="adm"></div>';
+    '<div class="tools"><button data-t="as" class="main">담당 배정·위치</button><button data-t="mv">배달일 바꾸기</button><button data-t="fe">배 시간</button><button data-t="cf">설정</button><button data-t="au">사진 자동 입력</button><button data-t="pf">속도 기록</button></div><div id="adm"></div>';
   [].forEach.call($('main').querySelectorAll('.tools button'),function(b){b.onclick=function(){[].forEach.call($('main').querySelectorAll('.tools button'),function(x){x.classList.toggle('main',x===b);});admTab(b.getAttribute('data-t'));};});
   admTab('as');
 }
-function admTab(t){if(t==='as')admAssign();else if(t==='fe')admFerry();else if(t==='pf')admPerf();else if(t==='au')admAuto();else admCfg();}
+function admTab(t){if(t==='as')admAssign();else if(t==='mv')admMove();else if(t==='fe')admFerry();else if(t==='pf')admPerf();else if(t==='au')admAuto();else admCfg();}
+/* 배달일 바꾸기: 공휴일 등으로 화·목·금 배달을 다른 날에 할 때 */
+function moveSuggest(f){ // 원래 날짜에 맞는 바꿀 날 추천: 화→월, 목→수, 금→그 주 월
+  var dn=dayName(f),d=parseYmd(f);d.setDate(d.getDate()-(dn==='금'?4:1));return ymd(d);
+}
+function admMove(){
+  var mv=moves().slice().sort(function(a,b){return a.from<b.from?-1:1;}),today=ymd(new Date());
+  var old=mv.filter(function(m){return m.from<today&&m.to<today;}),now=mv.filter(function(m){return !(m.from<today&&m.to<today);});
+  var row=function(m){return '<tr'+(m.from<today&&m.to<today?' class="off"':'')+'><td><b>'+esc(m.from)+'</b> ('+dayName(m.from)+')</td><td>→</td><td><b>'+esc(m.to)+'</b> ('+dayName(m.to)+')</td><td class="l">'+esc(m.memo)+'</td><td class="hideM"><small class="muted">'+esc(m.by)+' '+esc((m.at||'').slice(5,16))+'</small></td><td><button class="red" data-mdel="'+esc(m.from)+'">삭제</button></td></tr>';};
+  var h='<div class="hint">공휴일 등으로 화·목·금 배달을 다른 날에 할 때 여기에 넣으세요. 예: 12-25(금) 성탄절 → 12-21(월). 넣으면 바꾼 날에 배달 지도·배달 현황·도시락 입력·서명지·사진 자동 입력이 원래 날짜의 대상자·개수로 계산하고, 원래 날짜는 배달 없는 날이 됩니다. 원래 날짜에 받은 취소도 바꾼 날로 따라갑니다.</div>'+
+    '<div class="box"><h4>새로 넣기</h4><div class="form">'+
+    '<b>원래 배달일</b><div class="row2"><input type="date" id="mvFrom"><span id="mvFromD" class="muted"></span></div>'+
+    '<b>바꾼 날</b><div class="row2"><input type="date" id="mvTo"><span id="mvToD" class="muted"></span></div>'+
+    '<b>메모</b><input id="mvMemo" placeholder="예: 성탄절">'+
+    '<b></b><div><button class="main" id="mvAdd">넣기</button></div>'+
+    '<small>같은 날로 옮기면 두 번 몫을 하루에 배달합니다. 예: 금 → 목이면 목요일에 2개(조도는 목요일에 이미 금요일분을 싣습니다).</small></div></div>'+
+    '<div class="box"><h4>바꾼 배달일 '+(now.length?'<span class="muted" style="font-weight:500">'+now.length+'건</span>':'')+'</h4>'+
+    (now.length?'<table class="list"><tr><th>원래 배달일</th><th></th><th>바꾼 날</th><th>메모</th><th class="hideM">넣은 사람</th><th></th></tr>'+now.map(row).join('')+'</table>':'<div class="empty">앞으로 바꾼 배달일이 없습니다.</div>')+
+    (old.length?'<details style="margin-top:8px"><summary class="muted">지난 기록 '+old.length+'건</summary><table class="list">'+old.reverse().map(row).join('')+'</table></details>':'')+'</div>';
+  $('adm').innerHTML=h;
+  function dTxt(id){var v=$(id).value;$(id+'D').textContent=v?dayName(v)+'요일':'';}
+  $('mvFrom').onchange=function(){dTxt('mvFrom');var f=$('mvFrom').value;if(f&&['화','목','금'].indexOf(dayName(f))>=0&&!$('mvTo').value){$('mvTo').value=moveSuggest(f);dTxt('mvTo');}};
+  $('mvTo').onchange=function(){dTxt('mvTo');};
+  function save(list,msg){return call('배달일저장',S.token,list).then(function(r){S.d.moves=r.moves;toast(msg);admMove();});}
+  $('mvAdd').onclick=function(){
+    var f=$('mvFrom').value,t=$('mvTo').value,memo=$('mvMemo').value.trim();
+    if(!f||!t){toast('원래 배달일과 바꾼 날을 넣어 주세요.',true);return;}
+    if(['화','목','금'].indexOf(dayName(f))<0){toast('원래 배달일은 화·목·금이어야 합니다. ('+f+'은 '+dayName(f)+'요일)',true);return;}
+    if(f===t){toast('원래 날짜와 바꾼 날이 같습니다.',true);return;}
+    if(mv.some(function(m){return m.from===f;})){toast(f+'은 이미 바꿔 두었습니다. 지우고 다시 넣어 주세요.',true);return;}
+    if(mv.some(function(m){return m.from===t;})||mv.some(function(m){return m.to===f;})){toast('이미 옮긴 날과 겹칩니다. 목록을 확인해 주세요.',true);return;}
+    save(mv.concat([{from:f,to:t,memo:memo}]),f+' ('+dayName(f)+') 배달을 '+t+' ('+dayName(t)+')로 옮겼습니다.');
+  };
+  [].forEach.call($('adm').querySelectorAll('[data-mdel]'),function(b){b.onclick=function(){var f=b.getAttribute('data-mdel');
+    if(!confirm(f+' 배달일 바꾸기를 지울까요? 원래 날짜에 다시 배달하는 것으로 계산합니다.'))return;
+    save(mv.filter(function(m){return m.from!==f;}),'지웠습니다.');};});
+}
 /* 식사캠 사진 → 식사GO 제공내역 자동 입력 (10분마다) */
 function admAuto(st){
   if(!st){$('adm').innerHTML='<div class="empty">불러오는 중…</div>';call('자동입력상태',S.token).then(admAuto);return;}
@@ -1471,7 +1528,8 @@ var Demo=(function(){
     '이름목록':function(){return {workers:W};},
     '로그인':function(n,p){me={name:n,role:n==='관리자'?'관리자':'배달'};return {token:'demo'};},
     '로그아웃':function(){return true;},
-    '불러오기':function(){var r=all(me||{name:'관리자',role:'관리자'});r.jodoLoad=T.filter(function(t){return t.eup.indexOf('조도')>=0;}).map(function(t){return {name:t.name,eup:t.eup,days:t.days};});return r;},
+    '배달일저장':function(tk,list){DEMO_MOVES=list.map(function(m){return {from:m.from,to:m.to,memo:m.memo||'',by:m.by||'관리자',at:m.at||ymd(new Date())+' '+pad(new Date().getHours())+':'+pad(new Date().getMinutes())};}).sort(function(a,b){return a.from<b.from?-1:1;});return {moves:DEMO_MOVES};},
+    '불러오기':function(){var r=all(me||{name:'관리자',role:'관리자'});r.moves=DEMO_MOVES;r.jodoLoad=T.filter(function(t){return t.eup.indexOf('조도')>=0;}).map(function(t){return {name:t.name,eup:t.eup,days:t.days};});return r;},
     '순서저장':function(tk,w,keys){orders[w]=keys;return {order:keys};},
     '취소등록':function(tk,c){c.id='c'+(seq++);c.at=ymd(new Date());c.state='';cancels.push(c);return {cancels:cancels};},
     '취소되돌리기':function(tk,id){cancels.forEach(function(c){if(c.id===id)c.state='복구';});return {cancels:cancels};},
@@ -1495,8 +1553,8 @@ var Demo=(function(){
           d.setDate(d.getDate()+1);}});
       var c=Object.assign({},cfg,{'식사단가':'11000','본인부담단가':'2200','배달비단가':'이배달:3300, 박배달:2500, 조도배달:4000','방문기준배달인력':'조도배달','픽업비':'조도배달:10000','청구서제목':'지역사회 통합돌봄 사업-식사GO 서비스','청구서작성인':'사회복지사 홍길동','기관주소':'전라남도 진도군 의신면 왕온로 20-7','기관전화':'1551-1266','자부담계좌':'농협 000-0000-0000-00'});
       return {from:from,to:to,people:Object.keys(per).sort().map(function(k){return per[k];}),workers:Object.keys(wk).map(function(k){var x=wk[k];return {name:x.name,rows:x.rows,visits:x.visits,days:Object.keys(x.days).length};}),cfg:c};},
-    '배달현황':function(tk,date){var dn=dayName(date),rec=[],k=0;
-      T.forEach(function(t){if(!t.days[dn]||!t.lat||(t.eup.indexOf('조도')>=0&&dn==='금'))return;if(k++%3===2)return;
+    '배달현황':function(tk,date){var ed=effDays(date),rec=[],k=0;
+      T.forEach(function(t){if(!t.lat||!ed.some(function(dn){return t.days[dn]&&!(t.eup.indexOf('조도')>=0&&dn==='금');}))return;if(k++%3===2)return;
         rec.push({name:t.name,worker:t.worker,time:pad(11+Math.floor(k/3))+':'+pad((k*7)%60),lat:t.lat+0.0003,lng:t.lng+0.0002,acc:'12',mode:'자동',photo:'https://drive.google.com/'});});
       if(rec.length)rec.push({name:'테스트',worker:'김배달',time:'13:40',lat:34.47,lng:126.25,acc:'30',mode:'직접선택',photo:''});
       return {date:date,records:rec};}
