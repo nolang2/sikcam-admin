@@ -183,7 +183,7 @@ table.rp tr.tot td{font-weight:700;background:#f4f7f9}
 .cards span{color:var(--sub);font-size:12px}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:3px;overflow:hidden}.seg button{border:none;border-radius:0;padding:5px 14px}.seg button.on{background:var(--top);color:#fff}
 .dayhd{display:flex;align-items:center;gap:6px;flex-wrap:wrap;background:#eef2f5;border:1px solid var(--line);border-left:4px solid var(--teal);padding:6px 10px;margin:14px 0 0;font-size:14px;position:sticky;top:0;z-index:2}
-.dayhd.dirty{border-left-color:var(--cur);background:#fff7e6}.dayhd .sp{flex:1}.dayhd button{padding:2px 8px;font-size:12px}
+.cmp{background:#fff7e6;border:1px solid #f0d9a8;border-top:none;padding:5px 10px;font-size:13px;color:#7a4a00}.dayhd.dirty{border-left-color:var(--cur);background:#fff7e6}.dayhd .sp{flex:1}.dayhd button{padding:2px 8px;font-size:12px}
 table.sheet{border-collapse:collapse;font-size:14px;min-width:760px}table.sheet th{background:#f3f3f3;border:1px solid #c9d1d8;padding:3px 6px;font-size:12.5px;font-weight:700;white-space:nowrap}
 table.sheet td{border:1px solid #d7dde2;padding:0;height:27px;text-align:center}table.sheet td.rn,table.sheet th.rn{background:#f3f3f3;color:#888;font-size:11px;width:34px;padding:0 4px}
 table.sheet td input{border:none;width:100%;height:26px;padding:0 6px;font:inherit;background:transparent;border-radius:0}table.sheet td input:focus{outline:2px solid var(--teal);outline-offset:-2px;background:#fff}
@@ -1290,15 +1290,21 @@ function renderGrid(){
   if(!ds.length){$('mBody').innerHTML=wl+'<div class="empty">이 달에 입력한 날짜가 없습니다. 위에서 날짜를 고르고 「+ 이 날짜 일일입력」을 누르세요.</div>';return;}
   var h=wl;
   ds.forEach(function(d){
-    var L=S.days[d],ph=r.photos[d]||{},man=r.manual[d]||{},m=0,c=0,pn={};
-    L.forEach(function(x){var n=nOf(x.b)||0;if(x.name.trim()&&n){m+=n;pn[x.name.trim()]=1;if(cOf(x.c))c+=n;}});
+    var L=S.days[d],ph=r.photos[d]||{},man=r.manual[d]||{},m=0,c=0,nc=0,pn={};
+    L.forEach(function(x){var n=nOf(x.b)||0,nm=x.name.trim();if(nm&&n){m+=n;pn[nm]=(pn[nm]||0)+n;if(cOf(x.c))c+=n;if((S.pp[nm]||{}).nc)nc+=n;}});
+    var mp={},mapT=0;if(S.d&&S.d.targets)S.d.targets.forEach(function(t){var due=dueCount(t,d);if(!due)return;var l=due-cancelCount(d,t.name,due);if(l>0){mp[t.name]=l;mapT+=l;}});
+    var onlyG=Object.keys(pn).filter(function(n){return !mp[n];}),onlyM=Object.keys(mp).filter(function(n){return !pn[n];}),diffN=Object.keys(pn).filter(function(n){return mp[n]&&mp[n]!==pn[n];});
+    var cmp=isDeliv(d)&&(onlyG.length||onlyM.length||diffN.length)?'<div class="cmp">배달 지도('+mapT+'개)와 다름: '+
+      (onlyG.length?'<b>지도에 없는 분 '+onlyG.length+'명</b> ('+onlyG.map(esc).join(', ')+') ':'')+
+      (onlyM.length?'<b>지도에만 있는 분 '+onlyM.length+'명</b> ('+onlyM.map(esc).join(', ')+') ':'')+
+      (diffN.length?'<b>개수 다름</b> ('+diffN.map(function(n){return esc(n)+' 지도 '+mp[n]+'·입력 '+pn[n];}).join(', ')+')':'')+'</div>':'';
     var miss=r.people.filter(function(p){return !p.end&&plannedCount(p,d)&&!L.some(function(x){return x.name.trim()===p.name;});}).map(function(p){return p.name;});
-    h+='<div class="dayhd'+(dirty.indexOf(d)>=0?' dirty':'')+'" id="dh-'+d+'"><b>'+d+' ('+dayName(d)+')</b> · '+Object.keys(pn).length+'명 '+m+'식 (카드 '+c+')'+
+    h+='<div class="dayhd'+(dirty.indexOf(d)>=0?' dirty':'')+'" id="dh-'+d+'"><b>'+d+' ('+dayName(d)+')</b> · '+Object.keys(pn).length+'명 '+m+'식 (도시락 '+(m-nc)+(nc?' · 뉴케어 '+nc:'')+' · 카드 '+c+')'+
       (moveNote(d)?' · <span class="mvn">📅 '+esc(moveNote(d))+'</span>':!isDeliv(d)?' · <span class="muted">배달 요일 아님</span>':'')+
       (dirty.indexOf(d)>=0?' · <span style="color:var(--cur)">고침 (저장 안 됨)</span>':'')+
       (miss.length?' · <a href="#" data-miss="'+d+'" title="'+esc(miss.join(', '))+'">예정인데 없는 분 '+miss.length+'명 넣기</a>':'')+
       ' <span class="sp"></span><button data-more="'+d+'">+ 빈 줄 5</button> <button data-redo="'+d+'" title="이 날짜를 예정·사진대로 다시 채움">예정대로 다시</button></div>'+
-      '<table class="sheet"><tr><th class="rn"></th><th>성명</th><th>배달여부</th><th>배달인력</th><th>카드결제</th><th class="ro">읍면</th><th class="ro">식사캠</th><th class="ro">비고</th></tr>';
+      cmp+'<table class="sheet"><tr><th class="rn"></th><th>성명</th><th>배달여부</th><th>배달인력</th><th>카드결제</th><th class="ro">읍면</th><th class="ro">식사캠</th><th class="ro">비고</th></tr>';
     L.forEach(function(x,i){
       var nm=x.name.trim(),p=S.pp[nm],hit=!q||(nm+' '+x.w).indexOf(q)>=0;if(!hit)return;
       var pho=ph[nm],n=nOf(x.b);
