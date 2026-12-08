@@ -242,10 +242,8 @@ body.portrait-print{}
 <div id="login" class="hide">
   <div class="box">
     <h1>식사캠 배달관리</h1>
-    <p>담당자 이름과 PIN을 넣어 주세요</p>
-    <label>이름</label>
-    <select id="lgName"></select>
-    <label>PIN</label>
+    <p>관리자 PIN을 넣어 주세요</p>
+    <label>관리자 PIN</label>
     <input id="lgPin" type="password" inputmode="numeric" autocomplete="current-password" placeholder="숫자 4~6자리">
     <button class="main" id="lgBtn">들어가기</button>
   </div>
@@ -328,27 +326,14 @@ function call(fn){
 }
 
 /* ---------- 로그인 ---------- */
-function fillNames(ws){
-  var cur=$('lgName').value,o='<option value="">이름 선택</option>';
-  ws.forEach(function(n){o+='<option>'+esc(n)+'</option>';});
-  o+='<option value="관리자">관리자</option>';
-  $('lgName').innerHTML=o;
-  if(cur)$('lgName').value=cur;
-  else try{var last=localStorage.getItem('sikcam_admin_last');if(last)$('lgName').value=last;}catch(e){}
-}
 function showLogin(){
   $('login').classList.remove('hide');$('app').classList.add('hide');
-  // 지난번 이름 목록을 먼저 보여 주고, 서버 목록은 뒤에서 받아 바꿈
-  var c=null;try{c=JSON.parse(localStorage.getItem('sikcam_admin_names')||'null');}catch(e){}
-  if(c&&c.length)fillNames(c);
-  api('이름목록').then(function(r){
-    try{localStorage.setItem('sikcam_admin_names',JSON.stringify(r.workers));}catch(e){}
-    fillNames(r.workers);
-  }).catch(function(e){if(!(c&&c.length))toast((e&&e.message)||'명단을 불러오지 못했습니다',true);});
+  // 관리자만 들어옴 (2026-12-08). 배달인력은 식사캠 앱만 씀
+  setTimeout(function(){try{$('lgPin').focus();}catch(e){}},50);
 }
 $('lgBtn').onclick=function(){
-  var n=$('lgName').value,p=$('lgPin').value.trim();
-  if(!n||!p){toast('이름과 PIN을 넣어 주세요',true);return;}
+  var n='관리자',p=$('lgPin').value.trim();
+  if(!p){toast('관리자 PIN을 넣어 주세요',true);return;}
   call('로그인',n,p,true).then(function(r){   // true: 로그인하면서 자료도 같이 받음
     S.token=r.token;try{localStorage.setItem('sikcam_admin_tk',r.token);sessionStorage.removeItem('sikcam_admin_tk');localStorage.setItem('sikcam_admin_last',n);}catch(e){}
     $('lgPin').value='';start(r.data);
