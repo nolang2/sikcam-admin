@@ -1283,10 +1283,12 @@ function vpayParse(rows){ // rows: 2차원 배열 → {dates:{날짜:{이름:{am
   var hi=-1;for(var i=0;i<Math.min(rows.length,15);i++){if(rows[i].map(norm).indexOf('대상자명')>=0){hi=i;break;}}
   if(hi<0)throw new Error('「대상자명」 열을 찾지 못했습니다. 차세대 전자바우처시스템에서 내려받은 결제내역 파일인지 확인해 주세요.');
   var H=rows[hi].map(norm),col=function(n){return H.indexOf(n);};
-  var cN=col('대상자명'),cT=col('승인일시'),cK=col('결제구분'),cA=col('총금액'),cW=col('제공인력명'),cB=col('대상자생년월일');
+  var cN=col('대상자명'),cT=col('승인일시'),cK=col('결제구분'),cA=col('총금액'),cW=col('제공인력명'),cB=col('대상자생년월일'),cP=col('사업유형'),cS=col('서비스유형'),other={};
   var unit=+(S.d.cfg['식사단가']||11000)||11000,out={},cnt=0;
   rows.slice(hi+1).forEach(function(r){
     var nm=String(r[cN]==null?'':r[cN]).trim();if(!nm||/합계/.test(norm(r[0])+norm(r[1])))return;
+    var biz=norm((cP>=0?r[cP]:'')+' '+(cS>=0?r[cS]:''));
+    if(biz&&!/식사/.test(biz)){var k=(biz.match(/\(([^)]*GO[^)]*)\)/i)||[])[1]||'다른 사업';other[k]=(other[k]||0)+1;return;} // 가사GO 등은 뺌
     var t=String(cT>=0&&r[cT]!=null?r[cT]:'').trim(),d=(t.match(/(\d{4})[-.\/](\d{1,2})[-.\/](\d{1,2})/)||[]);
     var date=d.length?d[1]+'-'+pad(+d[2])+'-'+pad(+d[3]):'';
     var amt=+String(cA>=0&&r[cA]!=null?r[cA]:unit).replace(/[^\d.-]/g,'')||0,kind=cK>=0?String(r[cK]||''):'';
@@ -1294,9 +1296,9 @@ function vpayParse(rows){ // rows: 2차원 배열 → {dates:{날짜:{이름:{am
     var day=out[date]||(out[date]={}),o=day[nm]||(day[nm]={amt:0,n:0,time:'',by:'',birth:cB>=0?String(r[cB]||'').trim():''});
     o.amt+=amt;o.n++;if(t&&amt>0)o.time=t.slice(11)||t;if(cW>=0&&r[cW])o.by=String(r[cW]).trim();cnt++;
   });
-  if(!cnt)throw new Error('결제 줄이 없습니다.');
+  if(!cnt)throw new Error('식사GO 결제 줄이 없습니다.'+(Object.keys(other).length?' (다른 사업 결제만 있음)':''));
   Object.keys(out).forEach(function(d){Object.keys(out[d]).forEach(function(n){var o=out[d][n];o.meals=Math.round(o.amt/unit);o.odd=o.amt%unit!==0;});});
-  return {dates:out,unit:unit};
+  return {dates:out,unit:unit,other:other};
 }
 function vpayKey(date){return 'sikcamVpay:'+date;}
 function vpayLoad(date){try{return JSON.parse(localStorage.getItem(vpayKey(date))||'null');}catch(e){return null;}}
@@ -1328,14 +1330,14 @@ function vpayFile(f){
     var go=function(date){
       var day=P.dates[date]||P.dates[''];
       try{localStorage.setItem(vpayKey(date),JSON.stringify(day));}catch(e){}
-      var r=vpayApply(day);renderInput();vpayReport(date,r,day);
+      var r=vpayApply(day);renderInput();vpayReport(date,r,day,P.other);
     };
     if(ds.length&&ds.indexOf(cur)<0){
       var d0=ds[ds.length-1];
       if(!confirm('이 파일은 '+ds.join(', ')+' 결제내역입니다.\n화면 날짜를 '+d0+'(으)로 바꿔서 넣을까요?'))return;
       try{localStorage.setItem(vpayKey(d0),JSON.stringify(P.dates[d0]));}catch(e){}
       S.idate=d0;$('iDate').value=d0;
-      loadInputThen(d0,function(){var r=vpayApply(P.dates[d0]);renderInput();vpayReport(d0,r,P.dates[d0]);});
+      loadInputThen(d0,function(){var r=vpayApply(P.dates[d0]);renderInput();vpayReport(d0,r,P.dates[d0],P.other);});
       return;
     }
     go(ds.length?cur:'');
@@ -1346,12 +1348,12 @@ function loadInputThen(date,fn){ // 날짜를 바꿔 불러온 뒤 fn
   setTimeout(function(){clearInterval(t);},30000);
   loadInput();
 }
-function vpayReport(date,r,day){
+function vpayReport(date,r,day,other){
   var tot=0,meals=0;Object.keys(day).forEach(function(n){tot+=day[n].amt;meals+=Math.max(0,day[n].meals);});
   var miss=S.irows.filter(function(x){return x.n&&x.card&&!x.hold&&!x.vpay;}).map(function(x){return x.name;});
   var li=function(t,a,c){return a.length?'<p'+(c?' style="color:'+c+'"':'')+'><b>'+t+' '+a.length+'명</b>: '+a.map(esc).join(', ')+'</p>':'';};
   var m=modal('바우처 결제내역 · '+esc(date)+' ('+dayName(date)+')',
-    '<p>결제 '+Object.keys(day).length+'명 · '+meals+'식 · '+tot.toLocaleString()+'원</p>'+
+    '<p>식사GO 결제 '+Object.keys(day).length+'명 · '+meals+'식 · '+tot.toLocaleString()+'원'+(other&&Object.keys(other).length?'<br><span class="muted">식사GO가 아니라서 뺀 결제: '+Object.keys(other).map(function(k){return esc(k)+' '+other[k]+'건';}).join(', ')+'</span>':'')+'</p>'+
     li('카드로 표시',r.hit)+li('목록에 없어서 추가',r.add)+
     li('명단에서 이름을 못 찾음 (직접 확인)',r.none,'#c4291c')+li('금액이 단가로 안 나뉨',r.odd,'#b25e00')+li('결제 후 취소',r.zero,'#777')+
     li('카드인데 결제내역에 없음 (결제 못 했으면 「카드 보류」로)',miss,'#b25e00')+
