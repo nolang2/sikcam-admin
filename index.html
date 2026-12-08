@@ -181,6 +181,16 @@ table.rp tr.tot td{font-weight:700;background:#f4f7f9}
 .cards div{border:1px solid var(--line);border-left:4px solid var(--teal);padding:8px 12px;min-width:170px;background:#fff}
 .cards b{display:block;font-size:18px;color:var(--teal2)}
 .cards span{color:var(--sub);font-size:12px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:3px;overflow:hidden}.seg button{border:none;border-radius:0;padding:5px 14px}.seg button.on{background:var(--top);color:#fff}
+.dayhd{display:flex;align-items:center;gap:6px;flex-wrap:wrap;background:#eef2f5;border:1px solid var(--line);border-left:4px solid var(--teal);padding:6px 10px;margin:14px 0 0;font-size:14px;position:sticky;top:0;z-index:2}
+.dayhd.dirty{border-left-color:var(--cur);background:#fff7e6}.dayhd .sp{flex:1}.dayhd button{padding:2px 8px;font-size:12px}
+table.sheet{border-collapse:collapse;font-size:14px;min-width:760px}table.sheet th{background:#f3f3f3;border:1px solid #c9d1d8;padding:3px 6px;font-size:12.5px;font-weight:700;white-space:nowrap}
+table.sheet td{border:1px solid #d7dde2;padding:0;height:27px;text-align:center}table.sheet td.rn,table.sheet th.rn{background:#f3f3f3;color:#888;font-size:11px;width:34px;padding:0 4px}
+table.sheet td input{border:none;width:100%;height:26px;padding:0 6px;font:inherit;background:transparent;border-radius:0}table.sheet td input:focus{outline:2px solid var(--teal);outline-offset:-2px;background:#fff}
+table.sheet td input.ctr{text-align:center;width:76px}table.sheet td:nth-child(2) input{width:110px}table.sheet td:nth-child(4) input{width:100px}
+table.sheet td.ro{background:#fafbfc;color:#555;font-size:12.5px;padding:0 6px;white-space:nowrap}table.sheet td.l{text-align:left}table.sheet tr.off td input{color:#aaa}
+table.sheet.ro td{padding:2px 8px}
+#mBody{overflow-x:auto;padding-bottom:6px}
 table.inp td{padding:3px 5px}
 table.inp tr.off td{color:#999}
 table.inp tr.ent td:first-child{border-left:3px solid var(--sea)}
@@ -1158,31 +1168,6 @@ function renderSign(){
 /* =========================================================
    도시락 입력 (관리자): 식사GO 「제공내역」에 그날 기록을 씀
    ========================================================= */
-function pageInput(){
-  if(!S.idate)S.idate=ymd(new Date());
-  $('main').innerHTML='<div class="ttl"><h3>도시락 입력</h3><span class="sp"></span>'+
-    '<input type="date" id="iDate" value="'+S.idate+'"> <button id="iPhoto">📷 식사캠 사진으로 채우기</button> <button id="iVpay" title="차세대 전자바우처시스템에서 내려받은 하루 결제내역(엑셀)을 올리면 결제한 분을 「카드」로 표시">💳 바우처 결제내역 올리기</button><input type="file" id="iVfile" accept=".xlsx,.xls,.csv" class="hide"> <button id="iHold">💳 카드 보류 목록</button> <button class="main" id="iSave">제공내역에 저장</button></div>'+
-    '<div id="iInfo" class="sum" style="max-width:900px">불러오는 중…</div>'+
-    '<div class="tools"><input id="iFind" placeholder="이름·읍면·배달인력 검색"> <select id="iShow"><option value="">전체</option><option value="on">제공</option><option value="off">미제공</option><option value="nop">예정인데 사진 없음</option><option value="nochk">제공인데 확인 안 됨</option><option value="man">수기 확인</option></select>'+
-    ' <select id="iMw"><option value="">배달인력 고르기</option></select> <button id="iMb" title="고른 배달인력이 맡은 「제공」 줄 중 사진이 없는 분을 모두 수기 확인으로 표시">✍ 수기 완료로 표시</button>'+
-    '<span class="sp"></span><input id="iAdd" list="iAll" placeholder="명단에서 이름 추가" style="width:150px"><datalist id="iAll"></datalist> <button id="iAddB">+ 추가</button></div>'+
-    '<div id="iTbl"></div>';
-  $('iDate').onchange=function(){S.idate=this.value;loadInput();};
-  $('iFind').oninput=renderInput;$('iShow').onchange=renderInput;
-  $('iPhoto').onclick=function(){var n=0;S.irows.forEach(function(r){if(r.photo){if(!r.n)r.n=r.plan||1;r.worker=r.photo.worker||r.worker;n++;}});renderInput();toast('사진이 있는 '+n+'명을 「제공」으로 채웠습니다. 확인 후 저장해 주세요.');};
-  $('iAddB').onclick=function(){var nm=$('iAdd').value.trim(),p=(S.inp.people||[]).filter(function(x){return x.name===nm;})[0];
-    if(!p){toast('명단에 없는 이름입니다.',true);return;}
-    if(S.irows.some(function(r){return r.name===nm;})){toast('이미 목록에 있습니다.');return;}
-    S.irows.push(inputRow(p,0,true));$('iAdd').value='';renderInput();};
-  $('iSave').onclick=saveInput;
-  $('iHold').onclick=holdList;
-  $('iVpay').onclick=function(){$('iVfile').value='';$('iVfile').click();};
-  $('iVfile').onchange=function(){var f=this.files[0];if(f)vpayFile(f);};
-  $('iMb').onclick=function(){var w=$('iMw').value,n=0;if(!w){toast('배달인력을 골라 주세요.',true);return;}
-    S.irows.forEach(function(r){if(r.worker===w&&r.n&&!r.photo&&!r.manual){r.manual=1;n++;}});
-    renderInput();toast(w+' 님 '+n+'명을 수기 완료로 표시했습니다. 저장해야 기록됩니다.');};
-  loadInput();
-}
 /** 바우처(카드결제) 기본값: 명단에 바우처가 적혀 있으면 그것, 없으면 지난 기록 */
 function cardDefault(p,date,la){
   if(p&&p.voucher===1)return (!p.vstart||p.vstart<=date)?1:0;
@@ -1200,68 +1185,226 @@ function plannedCount(p,date){
     return n+(p.days[dn]||0);
   },0);
 }
-function inputRow(p,plan,added){
-  var r=S.inp,e=r.entered[p.name],ph=r.photos[p.name],la=r.last[p.name],cx=cancelCount(r.date,p.name,plan),mn=(r.manual||{})[p.name];
-  return {name:p.name,eup:p.eup,self:p.self,plan:plan,cx:cx,photo:ph||null,ent:!!e,added:!!added,
-    n:e?e.n:(added?1:Math.max(0,plan-cx)),
-    worker:e?e.worker:(ph&&ph.worker)||(mn&&mn.worker)||(la&&la.worker)||r.assign[p.name]||p.worker||'',
-    card:e?e.card:cardDefault(p,r.date,la),voucher:p.voucher,manual:mn?1:0,mInfo:mn||null,
-    hold:(r.holds||{})[p.name]==='보류'?1:0,holdPaid:(r.holds||{})[p.name]==='결제함'?1:0,nc:p.nc?1:0};
+/* =========================================================
+   도시락 입력 (2026-12-08 바꿈): 식사GO 「일일입력」처럼 성명·배달여부·배달인력·카드결제를 칸에 바로 씀.
+   한 달치를 불러와 날짜별로 쌓아 두고(누적), 고친 날짜만 「제공내역」에 저장. 「제공내역」 탭에서 그 달 기록을 시트 모양으로 확인·엑셀로 받기
+   ========================================================= */
+function pageInput(){
+  if(!S.ym)S.ym=(S.idate||ymd(new Date())).slice(0,7);
+  if(!S.itab)S.itab='day';
+  $('main').innerHTML='<div class="ttl"><h3>도시락 입력</h3><input type="month" id="mYm" value="'+S.ym+'"> '+
+    '<span class="seg"><button id="tabDay">일일입력</button><button id="tabRows">제공내역</button></span><span class="sp"></span>'+
+    '<span id="mDirty" class="dirty"></span> <button class="main" id="mSave">제공내역에 저장</button></div>'+
+    '<div id="mInfo" class="sum" style="max-width:1000px">불러오는 중…</div>'+
+    '<div class="tools" id="mTools"></div><div id="mBody"></div>';
+  $('mYm').onchange=function(){if(mDirtyDates().length&&!confirm('저장하지 않은 날짜가 있습니다. 다른 달로 갈까요?')){this.value=S.ym;return;}S.ym=this.value;loadInput();};
+  $('tabDay').onclick=function(){S.itab='day';renderInput();};
+  $('tabRows').onclick=function(){S.itab='rows';renderInput();};
+  $('mSave').onclick=saveInput;
+  loadInput();
 }
-function loadInput(){
-  var date=S.idate;
-  call('입력불러오기',S.token,date).then(function(r){
-    if(S.page!=='input'||S.idate!==date)return;
-    S.inp=r;var rows=[],seen={};
-    r.people.forEach(function(p){var plan=plannedCount(p,date);if(plan||r.entered[p.name]||r.photos[p.name]){rows.push(inputRow(p,plan));seen[p.name]=1;}});
-    Object.keys(r.entered).forEach(function(n){if(!seen[n])rows.push({name:n,eup:'',plan:0,cx:0,photo:r.photos[n]||null,ent:true,n:r.entered[n].n,worker:r.entered[n].worker,card:r.entered[n].card,unknown:true,manual:(r.manual||{})[n]?1:0,mInfo:(r.manual||{})[n]||null,hold:(r.holds||{})[n]==='보류'?1:0,holdPaid:(r.holds||{})[n]==='결제함'?1:0});});
-    rows.sort(function(a,b){return (a.worker||'힣')<(b.worker||'힣')?-1:(a.worker||'힣')>(b.worker||'힣')?1:(a.eup<b.eup?-1:a.eup>b.eup?1:(a.name<b.name?-1:1));});
-    S.irows=rows;S.vpayOn=false;
-    var vp=vpayLoad(date);if(vp)vpayApply(vp,true);
-    $('iHold').textContent='💳 카드 보류 목록'+(r.holdPending?' ('+r.holdPending+')':'');
-    $('iAll').innerHTML=r.people.filter(function(p){return !p.end;}).map(function(p){return '<option value="'+esc(p.name)+'">'+esc(p.eup)+'</option>';}).join('');
-    var mw=$('iMw').value;$('iMw').innerHTML='<option value="">배달인력 고르기</option>'+r.workers.map(function(w){return '<option'+(w===mw?' selected':'')+'>'+esc(w)+'</option>';}).join('');
-    renderInput();
+function loadInput(after){
+  var ym=S.ym;$('mInfo').textContent='불러오는 중…';
+  call('월입력불러오기',S.token,ym).then(function(r){
+    if(S.page!=='input'||S.ym!==ym)return;
+    S.mon=r;S.pp={};r.people.forEach(function(p){if(!S.pp[p.name]||S.pp[p.name].end&&!p.end)S.pp[p.name]=p;});
+    S.days={};S.orig={};
+    r.rows.forEach(function(x){var L=S.days[x.date]||(S.days[x.date]=[]),h=((r.holds[x.date]||{})[x.name]==='보류');
+      for(var k=0;k<Math.max(1,x.n);k++)L.push({name:x.name,b:'1',w:x.worker,c:x.card?(h?'보류':'1'):''});});
+    Object.keys(S.days).forEach(function(d){S.orig[d]=dayKey(S.days[d]);});
+    if(!S.iday||S.iday.slice(0,7)!==ym)S.iday='';
+    renderInput();if(after)after();
+  },function(e){
+    $('mInfo').innerHTML='<span style="color:var(--no)">'+esc((e&&e.message)||'불러오지 못했습니다')+'</span>'+(/알 수 없는|없는 함수|unknown|월입력/i.test((e&&e.message)||'')?'<br>새 서버 코드(배달관리.gs)를 붙여 넣고 새 버전으로 배포해야 이 화면이 열립니다.':'');
   });
+}
+function dayKey(L){return L.filter(function(x){return x.name.trim();}).map(function(x){return [x.name.trim(),x.b,x.w,x.c].join('|');}).join('\n');}
+function mDirtyDates(){return Object.keys(S.days||{}).filter(function(d){return dayKey(S.days[d])!==(S.orig[d]||'');}).sort();}
+function nOf(v){v=String(v==null?'':v).trim();return v===''?0:/^[0-3]$/.test(v)?+v:NaN;}
+function cOf(v){v=String(v==null?'':v).trim();return v===''||v==='0'?'':v==='1'||/카드/.test(v)?'1':/보류/.test(v)?'보류':'?';}
+/* 날짜 추가: 그날 예정(취소 뺌)·식사캠 사진으로 일일입력 줄을 채움. 조도 목요일은 2줄 */
+function dayPrefill(date){
+  var r=S.mon,ph=r.photos[date]||{},hd=r.holds[date]||{},L=[],seen={};
+  r.people.forEach(function(p){
+    if(p.end||seen[p.name])return;var plan=plannedCount(p,date),photo=ph[p.name];if(!plan&&!photo)return;seen[p.name]=1;
+    var cx=plan?cancelCount(date,p.name,plan):0,give=plan?plan-cx:1,la=r.last[p.name];
+    var w=(photo&&photo.worker)||r.assign[p.name]||(la&&la.worker)||p.worker||'',c=cardDefault(p,date,la)?(hd[p.name]==='보류'?'보류':'1'):'';
+    for(var k=0;k<Math.max(plan,1);k++)L.push({name:p.name,b:k<give?'1':'0',w:w,c:c});
+  });
+  L.sort(function(a,b){return (a.w||'힣')<(b.w||'힣')?-1:(a.w||'힣')>(b.w||'힣')?1:((S.pp[a.name]||{}).eup||'')<((S.pp[b.name]||{}).eup||'')?-1:((S.pp[a.name]||{}).eup||'')>((S.pp[b.name]||{}).eup||'')?1:a.name<b.name?-1:a.name>b.name?1:0;});
+  return L;
+}
+function addDay(date,quiet){
+  if(!date||date.slice(0,7)!==S.ym){toast('이 달('+S.ym+') 안의 날짜를 골라 주세요.',true);return false;}
+  if(S.days[date]&&S.days[date].length){if(!quiet)toast(date+'은(는) 이미 있습니다.');S.iday=date;renderInput();return true;}
+  S.days[date]=dayPrefill(date);if(!(date in S.orig))S.orig[date]='';
+  if(!S.days[date].length)S.days[date]=[{name:'',b:'1',w:'',c:''}];
+  S.iday=date;renderInput();
+  if(!quiet)toast(date+' ('+dayName(date)+') 일일입력을 예정대로 채웠습니다. 확인하고 고친 뒤 저장해 주세요.');
+  return true;
+}
+function lineNote(date,x,i,L){ // 비고: 잘못 넣었을 수 있는 것
+  var nm=x.name.trim();if(!nm)return '';
+  var p=S.pp[nm],out=[],n=nOf(x.b),c=cOf(x.c),vp=(S.vpay&&S.vpay[date]||{})[nm];
+  if(!p)out.push('<span class="tag no">명단에 없음</span>');else if(p.end)out.push('<span class="tag no">종결</span>');
+  if(isNaN(n))out.push('<span class="tag no">배달여부 0~3</span>');
+  if(c==='?')out.push('<span class="tag no">카드 1 / 보류</span>');
+  var same=L.filter(function(y){return y.name.trim()===nm;}).length;
+  if(p&&same>1&&!(isJodoName(p.eup)&&effDays(date).indexOf('목')>=0&&same===2)&&L.indexOf(x)===L.map(function(y){return y.name.trim();}).indexOf(nm))out.push('<span class="tag no">'+same+'줄</span>');
+  if(p&&n>0&&effDays(date).length&&!plannedCount(p,date))out.push('<span class="tag">예정 밖</span>');
+  if(p){var pl=plannedCount(p,date),cx=pl?cancelCount(date,nm,pl):0;if(cx&&n>0&&L.indexOf(x)===L.map(function(y){return y.name.trim();}).indexOf(nm))out.push('<span class="tag no">취소 '+cx+'</span>');}
+  if(vp)out.push('<span class="tag ok" title="바우처 결제 '+esc(vp.time||'')+' · '+vp.amt.toLocaleString()+'원">바우처 결제</span>');
+  else if(S.vpay&&S.vpay[date]&&n>0&&c==='1')out.push('<span class="tag no" title="올린 결제내역에 없음">결제내역 없음</span>');
+  return out.join(' ');
 }
 function renderInput(){
-  var r=S.inp,rows=S.irows||[];if(!r)return;
-  var dn=dayName(r.date),on=0,meals=0,card=0,plan=0,noPh=0,cPh=0,cMan=0,hold=0;
-  rows.forEach(function(x){if(x.plan)plan++;if(x.n){on++;meals+=x.n;if(x.card){card+=x.n;if(x.hold)hold+=x.n;}if(x.photo)cPh++;else if(x.manual)cMan++;}if(x.plan&&!x.photo)noPh++;});
-  var mvn=moveNote(r.date);
-  $('iInfo').innerHTML='<b>'+esc(r.date)+' ('+dn+')</b>'+(mvn?' · <span class="mvn">📅 '+esc(mvn)+'</span>':!isDeliv(r.date)?' · 배달 요일이 아닙니다':'')+
-    '<br>예정 '+plan+'명 · 제공 <b>'+on+'명 '+meals+'식</b> (카드 '+card+'식'+(hold?' 중 <span style="color:var(--cur)">결제 보류 '+hold+'식</span>':'')+' · 진도군 '+(meals-card)+'식)'+
-    '<br>배달 확인: 식사캠 사진 '+cPh+'명 · 수기 '+cMan+'명'+(on-cPh-cMan?' · <span style="color:var(--cur)">확인 안 됨 '+(on-cPh-cMan)+'명</span>':'')+
-    (r.enteredRows?'<br><span style="color:var(--cur)">이 날짜는 「제공내역」에 이미 '+r.enteredRows+'줄 있습니다. 저장하면 이 날짜 기록을 지금 화면 내용으로 바꿉니다.</span>':'<br><span class="muted">아직 「제공내역」에 이 날짜 기록이 없습니다.</span>');
-  var q=$('iFind').value.trim(),f=$('iShow').value;
-  var wOpt=function(v){var ws=r.workers.slice();if(v&&ws.indexOf(v)<0)ws.unshift(v);return '<option value="">(없음)</option>'+ws.map(function(w){return '<option'+(w===v?' selected':'')+'>'+esc(w)+'</option>';}).join('');};
-  var h='<table class="list inp"><tr><th>성명</th><th>읍면</th><th>예정</th><th>제공</th><th>배달인력</th><th>카드결제<br><small>(바우처)</small></th><th>배달 확인<br><small>사진 · 수기</small></th><th>비고</th></tr>';
-  rows.forEach(function(x,i){
-    if(q&&(x.name+' '+x.eup+' '+x.worker).indexOf(q)<0)return;
-    if(f==='on'&&!x.n||f==='off'&&x.n||f==='nop'&&!(x.plan&&!x.photo)||f==='nochk'&&!(x.n&&!x.photo&&!x.manual)||f==='man'&&!(x.manual&&!x.photo))return;
-    var nOpt=[0,1,2,3].map(function(k){return '<option value="'+k+'"'+(k===x.n?' selected':'')+'>'+(k?k+'식':'미제공')+'</option>';}).join('');
-    var au=(S.inp.auto||{})[x.name];
-    var chk=x.photo?'<span class="tag ok">📷 '+esc(x.photo.time)+' '+esc(x.photo.worker)+'</span>'+(au!=null&&x.ent?' <span class="tag sea" title="식사캠 사진으로 제공내역에 자동으로 들어감 ('+esc(au)+')">자동 입력</span>':''):
-      x.n?'<label class="mc" title="식사캠을 쓰지 않는 배달인력이 배달을 마쳤다고 알려 온 경우"><input type="checkbox" data-m="'+i+'"'+(x.manual?' checked':'')+'> 수기</label>'+(x.manual&&x.mInfo&&x.mInfo.by?' <small class="muted">'+esc(x.mInfo.by)+'</small>':''):'<span class="muted">-</span>';
-    h+='<tr class="'+(x.n?'':'off')+(x.ent?' ent':'')+(x.n&&!x.photo&&!x.manual?' nochk':'')+'"><td class="l"><b>'+esc(x.name)+'</b>'+ncTag(x)+(x.self?' <span class="tag">자부담</span>':'')+(x.voucher===1?' <span class="tag sea">바우처</span>':'')+'</td><td>'+esc(x.eup)+'</td><td>'+(x.plan||'-')+'</td>'+
-      '<td><select data-n="'+i+'">'+nOpt+'</select></td><td><select data-w="'+i+'">'+wOpt(x.worker)+'</select></td>'+
-      '<td><select data-c="'+i+'"'+(x.card&&x.hold?' style="color:var(--cur);font-weight:700"':'')+'><option value="0">진도군</option><option value="1"'+(x.card&&!x.hold?' selected':'')+'>카드</option><option value="2"'+(x.card&&x.hold?' selected':'')+'>카드 보류</option></select>'+
-        (x.holdPaid?' <span class="tag ok" title="보류했다가 나중에 카드 결제함">보류→결제함</span>':'')+'</td>'+
-      '<td>'+chk+'</td>'+
-      '<td class="l">'+(x.cx?'<span class="tag no">취소 '+x.cx+'</span> ':'')+(x.ent?'<span class="tag sea">입력됨</span> ':'')+(x.vpay?'<span class="tag ok" title="차세대 전자바우처시스템 결제 '+esc(x.vpay.time||'')+' · '+x.vpay.amt.toLocaleString()+'원'+(x.vpay.by?' · '+esc(x.vpay.by):'')+'">바우처 결제'+(x.vpay.meals>1?' '+x.vpay.meals+'식':'')+'</span> ':(S.vpayOn&&x.n&&x.card&&!x.hold?'<span class="tag no" title="올린 결제내역에 없음 — 결제를 못 했으면 「카드 보류」로">결제내역 없음</span> ':''))+(x.added?'<span class="tag">추가</span> ':'')+(x.unknown?'<span class="tag no">명단에 없음</span>':'')+'</td></tr>';
-  });
-  $('iTbl').innerHTML=h+'</table>';
-  [].forEach.call($('iTbl').querySelectorAll('select[data-n]'),function(el){el.onchange=function(){S.irows[+el.getAttribute('data-n')].n=+el.value;renderInput();};});
-  [].forEach.call($('iTbl').querySelectorAll('select[data-w]'),function(el){el.onchange=function(){S.irows[+el.getAttribute('data-w')].worker=el.value;};});
-  [].forEach.call($('iTbl').querySelectorAll('select[data-c]'),function(el){el.onchange=function(){var x=S.irows[+el.getAttribute('data-c')],v=+el.value;x.card=v>0?1:0;x.hold=v===2?1:0;renderInput();};});
-  [].forEach.call($('iTbl').querySelectorAll('input[data-m]'),function(el){el.onchange=function(){S.irows[+el.getAttribute('data-m')].manual=el.checked?1:0;renderInput();};});
+  var r=S.mon;if(!r)return;
+  $('tabDay').className=S.itab==='day'?'on':'';$('tabRows').className=S.itab==='rows'?'on':'';
+  var dirty=mDirtyDates();$('mDirty').textContent=dirty.length?'저장 안 됨: '+dirty.map(function(d){return d.slice(5);}).join(', '):'';
+  var ds=Object.keys(S.days).filter(function(d){return S.days[d].length;}).sort(),meals=0,card=0,hold=0,people={};
+  ds.forEach(function(d){S.days[d].forEach(function(x){var n=nOf(x.b)||0,c=cOf(x.c);if(!x.name.trim()||!n)return;meals+=n;people[x.name.trim()]=1;if(c==='1'||c==='보류'){card+=n;if(c==='보류')hold+=n;}});});
+  $('mInfo').innerHTML='<b>'+esc(S.ym)+'</b> · '+ds.length+'일 · <b>'+meals+'식</b> ('+Object.keys(people).length+'명) · 카드 '+card+'식'+(hold?' 중 <span style="color:var(--cur)">결제 보류 '+hold+'식</span>':'')+' · 진도군 '+(meals-card)+'식'+
+    (r.holdPending?' · <a href="#" id="mHoldL">카드 보류 '+r.holdPending+'건</a>':'')+
+    '<br><span class="muted">칸을 눌러 바로 고치세요. 배달여부: 제공 1, 미제공 0 · 카드결제: 바우처 카드 1, 결제 못 했으면 「보류」, 아니면 비움 · Enter는 아래 칸. 엑셀에서 복사해 붙여 넣어도 됩니다.</span>';
+  if($('mHoldL'))$('mHoldL').onclick=function(e){e.preventDefault();holdList();};
+  if(S.itab==='rows'){renderRows();return;}
+  var opt='<option value="">전체 날짜</option>'+ds.map(function(d){return '<option value="'+d+'"'+(d===S.iday?' selected':'')+'>'+d.slice(5)+' ('+dayName(d)+')'+(dirty.indexOf(d)>=0?' *':'')+'</option>';}).join('');
+  var today=ymd(new Date()),nd=today.slice(0,7)===S.ym?today:S.ym+'-01';
+  $('mTools').innerHTML='<select id="mDay">'+opt+'</select> <input id="mFind" placeholder="이름·배달인력 찾기" value="'+esc(S.ifind||'')+'" style="width:140px">'+
+    '<span class="sp"></span><input type="date" id="mNew" value="'+nd+'" min="'+S.ym+'-01" max="'+S.ym+'-31"> <button id="mAdd">+ 이 날짜 일일입력</button>'+
+    ' <button id="iVpay" title="차세대 전자바우처시스템에서 내려받은 결제내역(엑셀)을 올리면 결제한 분 카드결제에 1">💳 바우처 결제내역 올리기</button><input type="file" id="iVfile" accept=".xlsx,.xls,.csv" class="hide">'+
+    ' <button id="iHold">카드 보류 목록</button>';
+  $('mDay').onchange=function(){S.iday=this.value;renderInput();};
+  $('mFind').oninput=function(){S.ifind=this.value;renderGrid();};
+  $('mAdd').onclick=function(){addDay($('mNew').value);};
+  $('iVpay').onclick=function(){$('iVfile').value='';$('iVfile').click();};
+  $('iVfile').onchange=function(){var f=this.files[0];if(f)vpayFile(f);};
+  $('iHold').onclick=holdList;
+  renderGrid();
 }
-/* ---------- 차세대 전자바우처시스템 결제내역(엑셀) → 카드 표시 ----------
-   열: 승인일시 · 결제구분 · 대상자명 · 대상자 생년월일 · 제공인력명 · 총금액 (머리글 이름으로 찾음, 마지막 「합계」 줄은 뺌) */
+var GCOL=['name','b','w','c'];
+function renderGrid(){
+  var r=S.mon,ds=Object.keys(S.days).filter(function(d){return S.days[d].length&&(!S.iday||d===S.iday);}).sort(),q=(S.ifind||'').trim(),dirty=mDirtyDates();
+  var wl='<datalist id="mW">'+r.workers.map(function(w){return '<option value="'+esc(w)+'">';}).join('')+'</datalist>'+
+    '<datalist id="mN">'+r.people.filter(function(p){return !p.end;}).map(function(p){return '<option value="'+esc(p.name)+'">'+esc(p.eup)+'</option>';}).join('')+'</datalist>';
+  if(!ds.length){$('mBody').innerHTML=wl+'<div class="empty">이 달에 입력한 날짜가 없습니다. 위에서 날짜를 고르고 「+ 이 날짜 일일입력」을 누르세요.</div>';return;}
+  var h=wl;
+  ds.forEach(function(d){
+    var L=S.days[d],ph=r.photos[d]||{},man=r.manual[d]||{},m=0,c=0,pn={};
+    L.forEach(function(x){var n=nOf(x.b)||0;if(x.name.trim()&&n){m+=n;pn[x.name.trim()]=1;if(cOf(x.c))c+=n;}});
+    var miss=r.people.filter(function(p){return !p.end&&plannedCount(p,d)&&!L.some(function(x){return x.name.trim()===p.name;});}).map(function(p){return p.name;});
+    h+='<div class="dayhd'+(dirty.indexOf(d)>=0?' dirty':'')+'" id="dh-'+d+'"><b>'+d+' ('+dayName(d)+')</b> · '+Object.keys(pn).length+'명 '+m+'식 (카드 '+c+')'+
+      (moveNote(d)?' · <span class="mvn">📅 '+esc(moveNote(d))+'</span>':!isDeliv(d)?' · <span class="muted">배달 요일 아님</span>':'')+
+      (dirty.indexOf(d)>=0?' · <span style="color:var(--cur)">고침 (저장 안 됨)</span>':'')+
+      (miss.length?' · <a href="#" data-miss="'+d+'" title="'+esc(miss.join(', '))+'">예정인데 없는 분 '+miss.length+'명 넣기</a>':'')+
+      ' <span class="sp"></span><button data-more="'+d+'">+ 빈 줄 5</button> <button data-redo="'+d+'" title="이 날짜를 예정·사진대로 다시 채움">예정대로 다시</button></div>'+
+      '<table class="sheet"><tr><th class="rn"></th><th>성명</th><th>배달여부</th><th>배달인력</th><th>카드결제</th><th class="ro">읍면</th><th class="ro">식사캠</th><th class="ro">비고</th></tr>';
+    L.forEach(function(x,i){
+      var nm=x.name.trim(),p=S.pp[nm],hit=!q||(nm+' '+x.w).indexOf(q)>=0;if(!hit)return;
+      var pho=ph[nm],n=nOf(x.b);
+      h+='<tr class="'+(n===0&&nm?'off':'')+'"><td class="rn">'+(i+1)+'</td>'+
+        GCOL.map(function(k,ci){return '<td><input data-d="'+d+'" data-i="'+i+'" data-k="'+k+'" value="'+esc(x[k])+'"'+(k==='name'?' list="mN"':k==='w'?' list="mW"':'')+(k==='b'||k==='c'?' class="ctr"':'')+'></td>';}).join('')+
+        '<td class="ro">'+esc(p?p.eup:'')+'</td><td class="ro">'+(pho?'📷 '+esc(pho.time)+' '+esc(pho.worker):man[nm]?'수기':'')+'</td><td class="ro l" id="nt-'+d+'-'+i+'">'+lineNote(d,x,i,L)+'</td></tr>';
+    });
+    h+='</table>';
+  });
+  $('mBody').innerHTML=h;
+  var B=$('mBody');
+  [].forEach.call(B.querySelectorAll('table.sheet input'),function(el){
+    el.oninput=function(){var d=el.getAttribute('data-d'),i=+el.getAttribute('data-i'),k=el.getAttribute('data-k'),x=S.days[d][i];x[k]=el.value;
+      var nt=$('nt-'+d+'-'+i);if(nt)nt.innerHTML=lineNote(d,x,i,S.days[d]);el.closest('tr').classList.toggle('off',nOf(x.b)===0&&!!x.name.trim());};
+    el.onchange=function(){var d=el.getAttribute('data-d'),k=el.getAttribute('data-k'),x=S.days[d][+el.getAttribute('data-i')];
+      if(k==='c'){var c=cOf(x.c);if(c!=='?'){x.c=c;el.value=c;}}
+      mSoftRefresh();};
+    el.onkeydown=gridKey;el.onpaste=gridPaste;el.onfocus=function(){el.select();};
+  });
+  [].forEach.call(B.querySelectorAll('[data-more]'),function(b){b.onclick=function(){var L=S.days[b.getAttribute('data-more')];for(var k=0;k<5;k++)L.push({name:'',b:'1',w:'',c:''});renderGrid();};});
+  [].forEach.call(B.querySelectorAll('[data-redo]'),function(b){b.onclick=function(){var d=b.getAttribute('data-redo');if(!confirm(d+' 일일입력을 예정·사진대로 다시 채울까요? 지금 화면에서 고친 내용은 없어집니다.'))return;S.days[d]=dayPrefill(d);renderInput();};});
+  [].forEach.call(B.querySelectorAll('[data-miss]'),function(a){a.onclick=function(e){e.preventDefault();var d=a.getAttribute('data-miss'),L=S.days[d],add=dayPrefill(d).filter(function(x){return !L.some(function(y){return y.name.trim()===x.name;});});
+    S.days[d]=L.filter(function(x){return x.name.trim();}).concat(add);renderInput();toast(add.length+'줄을 넣었습니다. 배달여부를 확인해 주세요.');};});
+}
+function mSoftRefresh(){ // 머리 요약·저장 표시만 다시 (입력 중인 칸은 그대로)
+  var dirty=mDirtyDates();$('mDirty').textContent=dirty.length?'저장 안 됨: '+dirty.map(function(d){return d.slice(5);}).join(', '):'';
+  Object.keys(S.days).forEach(function(d){var e=$('dh-'+d);if(e)e.classList.toggle('dirty',dirty.indexOf(d)>=0);});
+}
+function gridCell(d,i,k){return $('mBody').querySelector('input[data-d="'+d+'"][data-i="'+i+'"][data-k="'+k+'"]');}
+function gridKey(e){
+  var el=e.target,all=[].slice.call($('mBody').querySelectorAll('input[data-k="'+el.getAttribute('data-k')+'"]')),j=all.indexOf(el);
+  if(e.key==='Enter'||e.key==='ArrowDown'){
+    if(e.key==='ArrowDown'&&el.list&&el.value&&document.activeElement===el&&e.altKey)return;
+    e.preventDefault();
+    if(j===all.length-1||all[j+1].getAttribute('data-d')!==el.getAttribute('data-d')){ // 그 날짜 마지막 줄이면 한 줄 늘림
+      var d=el.getAttribute('data-d'),k=el.getAttribute('data-k');S.days[d].push({name:'',b:'1',w:'',c:''});renderGrid();var nx=gridCell(d,S.days[d].length-1,k);if(nx)nx.focus();return;}
+    all[j+1].focus();
+  }else if(e.key==='ArrowUp'&&j>0){e.preventDefault();all[j-1].focus();}
+}
+function gridPaste(e){ // 엑셀에서 여러 칸 복사 → 이 칸부터 채움
+  var t=(e.clipboardData||window.clipboardData).getData('text');if(!/[\t\n]/.test(t.replace(/\n$/,'')))return;
+  e.preventDefault();
+  var el=e.target,d=el.getAttribute('data-d'),i=+el.getAttribute('data-i'),k0=GCOL.indexOf(el.getAttribute('data-k')),L=S.days[d];
+  t.replace(/\r/g,'').replace(/\n$/,'').split('\n').forEach(function(line,r){
+    var x=L[i+r]||(L[i+r]={name:'',b:'1',w:'',c:''});
+    line.split('\t').forEach(function(v,c){var k=GCOL[k0+c];if(k)x[k]=k==='c'?(cOf(v)==='?'?v.trim():cOf(v)):v.trim();});
+  });
+  renderInput();toast('붙여 넣었습니다. 비고에 빨간 표시가 없는지 확인해 주세요.');
+}
+/* 제공내역 탭: 그 달 「제공내역」 시트 그대로 (저장된 것 기준) */
+function renderRows(){
+  var r=S.mon,q=(S.rfind||'').trim(),dirty=mDirtyDates();
+  $('mTools').innerHTML='<input id="rFind" placeholder="이름·날짜·배달인력 찾기" value="'+esc(q)+'" style="width:170px"> <span class="sp"></span>'+
+    (dirty.length?'<span class="dirty">일일입력에서 고친 '+dirty.length+'일은 저장해야 여기에 나옵니다</span> ':'')+'<button id="rXls">⬇ 엑셀로 받기</button>';
+  $('rFind').oninput=function(){S.rfind=this.value;renderRows();var e=$('rFind');e.focus();e.setSelectionRange(e.value.length,e.value.length);};
+  $('rXls').onclick=rowsXlsx;
+  var rows=r.rows.filter(function(x){return !q||(x.name+' '+x.date+' '+x.worker).indexOf(q)>=0;});
+  var seen={},dup={};r.rows.forEach(function(x){var k=x.date+'|'+x.name;seen[k]=(seen[k]||0)+1;});
+  Object.keys(seen).forEach(function(k){var nm=k.split('|')[1],d=k.split('|')[0],p=S.pp[nm];if(seen[k]>1&&!(p&&isJodoName(p.eup)&&seen[k]===2&&effDays(d).indexOf('목')>=0))dup[k]=1;});
+  var h='<table class="sheet ro"><tr><th class="rn">행</th><th>성명</th><th>서비스 제공일</th><th>배달여부</th><th>카드결제 (1)</th><th>배달인력</th><th>자부담여부</th><th>지역</th><th>성별</th><th>확인</th></tr>';
+  rows.forEach(function(x){
+    var p=S.pp[x.name],warn=[];if(!p)warn.push('명단에 없음');if(dup[x.date+'|'+x.name])warn.push('같은 날 '+seen[x.date+'|'+x.name]+'줄');if(!isDeliv(x.date))warn.push('배달 요일 아님');
+    var hd=(r.holds[x.date]||{})[x.name];
+    h+='<tr><td class="rn">'+x.row+'</td><td class="l">'+esc(x.name)+'</td><td><a href="#" data-go="'+x.date+'">'+x.date+'</a></td><td>'+x.n+'</td><td>'+(x.card?1:0)+(x.card&&hd==='보류'?' <small style="color:var(--cur)">보류</small>':'')+'</td><td>'+esc(x.worker)+'</td><td>'+(x.self?1:0)+'</td><td>'+esc(x.eup)+'</td><td>'+esc(x.sex)+'</td><td class="l">'+(warn.length?'<span class="tag no">'+warn.join(' · ')+'</span>':'')+'</td></tr>';
+  });
+  $('mBody').innerHTML=(rows.length?h+'</table>':'<div class="empty">이 달 제공내역이 없습니다.</div>')+
+    '<div class="muted" style="margin:6px 0">식사GO 「제공내역」 시트의 '+esc(S.ym)+' 줄 '+r.rows.length+'개 (행 번호는 시트 행). 날짜를 누르면 그 날 일일입력으로 갑니다.</div>';
+  [].forEach.call($('mBody').querySelectorAll('[data-go]'),function(a){a.onclick=function(e){e.preventDefault();S.itab='day';S.iday=a.getAttribute('data-go');renderInput();};});
+}
+function rowsXlsx(){
+  var r=S.mon;
+  loadXlsx().then(function(X){
+    var aoa=[['성명','서비스 제공일','배달여부','카드결제 (1)','배달인력','자부담여부','지역','성별','시트 행']].concat(r.rows.map(function(x){return [x.name,x.date,x.n,x.card?1:0,x.worker,x.self?1:0,x.eup,x.sex,x.row];}));
+    var ws=X.utils.aoa_to_sheet(aoa),wb=X.utils.book_new();ws['!cols']=[{wch:10},{wch:12},{wch:8},{wch:10},{wch:10},{wch:9},{wch:9},{wch:6},{wch:8}];
+    X.utils.book_append_sheet(wb,ws,'제공내역 '+S.ym);
+    var buf=X.write(wb,{bookType:'xlsx',type:'array'}),u=URL.createObjectURL(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})),a=document.createElement('a');
+    a.href=u;a.download='제공내역_'+S.ym+'.xlsx';document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(u);a.remove();},1000);
+  },function(e){toast(e.message,true);});
+}
+function saveInput(){
+  var r=S.mon;if(!r)return;
+  var ds=mDirtyDates();if(!ds.length){toast('고친 날짜가 없습니다.');return;}
+  var days={},bad=[],unk=[],tot=0;
+  ds.forEach(function(d){
+    var by={},man=r.manual[d]||{};
+    S.days[d].forEach(function(x,i){var nm=x.name.trim();if(!nm)return;var n=nOf(x.b),c=cOf(x.c);
+      if(isNaN(n)||c==='?'){bad.push(d.slice(5)+' '+(i+1)+'줄 '+nm);return;}
+      if(!S.pp[nm]&&n>0)unk.push(d.slice(5)+' '+nm);
+      var o=by[nm]||(by[nm]={name:nm,n:0,worker:'',card:0,hold:0,manual:man[nm]?1:0});o.n+=n;if(!o.worker&&x.w.trim())o.worker=x.w.trim();if(c){o.card=1;if(c==='보류')o.hold=1;}});
+    days[d]=Object.keys(by).map(function(k){var o=by[k];o.n=Math.min(3,o.n);if(!o.card)o.hold=0;tot+=o.n;return o;}).filter(function(o){return o.n>0;});
+  });
+  if(bad.length){toast('배달여부는 0~3, 카드결제는 1·보류·빈칸만 됩니다: '+bad.slice(0,5).join(', '),true);return;}
+  if(unk.length){toast('「대상자 명단」에 없는 이름이 있습니다: '+unk.slice(0,5).join(', ')+' — 명단에 먼저 넣거나 이름을 고쳐 주세요.',true);return;}
+  if(!confirm(ds.map(function(d){return d+' ('+dayName(d)+') '+days[d].reduce(function(a,o){return a+o.n;},0)+'식';}).join('\n')+'\n\n이 '+ds.length+'일을 「제공내역」에 저장합니다. 그 날짜에 있던 줄은 지금 화면 내용으로 바뀝니다. 저장할까요?'))return;
+  var vers={};ds.forEach(function(d){if(r.vers[d]!=null)vers[d]=r.vers[d];});
+  call('월입력저장',S.token,S.ym,days,vers).then(function(x){
+    var s=Object.keys(x.saved).map(function(d){var o=x.saved[d];return d.slice(5)+' 지움 '+o.removed+' · 새 줄 '+o.added;}).join(' / ');
+    toast('저장했습니다. '+s);loadInput();
+  },function(e){if(/바뀌었습니다/.test((e&&e.message)||'')&&confirm('그사이 식사캠 사진 자동 입력 등으로 제공내역이 바뀌었습니다.\n다시 불러올까요? (화면에서 고친 내용은 다시 해 주셔야 합니다)'))loadInput();});
+}
+/* ---------- 차세대 전자바우처시스템 결제내역(엑셀) → 카드결제 1 ----------
+   열: 승인일시 · 결제구분 · 사업유형 · 대상자명 · 제공인력명 · 총금액 (머리글 이름으로 찾음, 식사GO만, 마지막 「합계」 줄은 뺌) */
 var XLSX_URL='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
 function loadXlsx(){
   if(window.XLSX)return Promise.resolve(window.XLSX);
-  return new Promise(function(ok,no){var sc=document.createElement('script');sc.src=XLSX_URL;sc.onload=function(){window.XLSX?ok(window.XLSX):no(new Error('엑셀 읽기 도구를 불러오지 못했습니다.'));};sc.onerror=function(){no(new Error('엑셀 읽기 도구를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.'));};document.head.appendChild(sc);});
+  return new Promise(function(ok,no){var sc=document.createElement('script');sc.src=XLSX_URL;sc.onload=function(){window.XLSX?ok(window.XLSX):no(new Error('엑셀 도구를 불러오지 못했습니다.'));};sc.onerror=function(){no(new Error('엑셀 도구를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.'));};document.head.appendChild(sc);});
 }
 function vpayParse(rows){ // rows: 2차원 배열 → {dates:{날짜:{이름:{amt,meals,n,time,by}}}, bad:[]}
   var norm=function(v){return String(v==null?'':v).replace(/\s+/g,'');};
@@ -1285,76 +1428,53 @@ function vpayParse(rows){ // rows: 2차원 배열 → {dates:{날짜:{이름:{am
   Object.keys(out).forEach(function(d){Object.keys(out[d]).forEach(function(n){var o=out[d][n];o.meals=Math.round(o.amt/unit);o.odd=o.amt%unit!==0;});});
   return {dates:out,unit:unit,other:other};
 }
-function vpayKey(date){return 'sikcamVpay:'+date;}
-function vpayLoad(date){try{return JSON.parse(localStorage.getItem(vpayKey(date))||'null');}catch(e){return null;}}
-function vpayApply(day,quiet){ // day: {이름:{amt,meals,...}} → 그 날짜 화면에 카드 표시
-  var res={hit:[],add:[],none:[],odd:[],zero:[]};S.vpayOn=true;
-  S.irows.forEach(function(x){delete x.vpay;});
-  Object.keys(day).forEach(function(nm){
-    var o=day[nm];if(o.meals<=0){res.zero.push(nm);return;}
-    if(o.odd)res.odd.push(nm+' '+o.amt.toLocaleString()+'원');
-    var x=S.irows.filter(function(r){return r.name===nm;})[0];
-    if(!x&&quiet)return;
-    if(!x){var p=(S.inp.people||[]).filter(function(q){return q.name===nm;})[0];
-      if(!p){res.none.push(nm);return;}
-      x=inputRow(p,0,true);S.irows.push(x);res.add.push(nm);}
-    else res.hit.push(nm);
-    x.vpay=o;
-    if(!quiet){x.card=1;x.hold=0;if(x.n<o.meals)x.n=Math.min(3,o.meals);}
-  });
-  return res;
-}
 function vpayFile(f){
-  if(!S.inp){toast('도시락 입력 화면이 아직 안 열렸습니다.',true);return;}
+  if(!S.mon){toast('아직 불러오는 중입니다.',true);return;}
   busy(true);
   loadXlsx().then(function(X){return f.arrayBuffer().then(function(buf){
     var wb=X.read(buf,{type:'array',raw:false}),ws=wb.Sheets[wb.SheetNames[0]];
     return vpayParse(X.utils.sheet_to_json(ws,{header:1,raw:false,defval:''}));});}).then(function(P){
     busy(false);
-    var ds=Object.keys(P.dates).filter(Boolean).sort(),cur=S.inp.date;
-    var go=function(date){
-      var day=P.dates[date]||P.dates[''];
-      try{localStorage.setItem(vpayKey(date),JSON.stringify(day));}catch(e){}
-      var r=vpayApply(day);renderInput();vpayReport(date,r,day,P.other);
-    };
-    if(ds.length&&ds.indexOf(cur)<0){
-      var d0=ds[ds.length-1];
-      if(!confirm('이 파일은 '+ds.join(', ')+' 결제내역입니다.\n화면 날짜를 '+d0+'(으)로 바꿔서 넣을까요?'))return;
-      try{localStorage.setItem(vpayKey(d0),JSON.stringify(P.dates[d0]));}catch(e){}
-      S.idate=d0;$('iDate').value=d0;
-      loadInputThen(d0,function(){var r=vpayApply(P.dates[d0]);renderInput();vpayReport(d0,r,P.dates[d0],P.other);});
-      return;
+    var ds=Object.keys(P.dates).filter(Boolean).sort();
+    if(!ds.length){toast('결제내역에 날짜(승인일시)가 없습니다.',true);return;}
+    var other=ds.filter(function(d){return d.slice(0,7)!==S.ym;});
+    if(other.length===ds.length){
+      if(!confirm('이 파일은 '+ds.join(', ')+' 결제내역입니다. '+ds[0].slice(0,7)+'월로 바꿔서 넣을까요?'))return;
+      S.ym=ds[0].slice(0,7);$('mYm').value=S.ym;loadInput(function(){vpayRun(P,ds);});return;
     }
-    go(ds.length?cur:'');
+    vpayRun(P,ds.filter(function(d){return d.slice(0,7)===S.ym;}));
   },function(e){busy(false);toast((e&&e.message)||'파일을 읽지 못했습니다.',true);});
 }
-function loadInputThen(date,fn){ // 날짜를 바꿔 불러온 뒤 fn
-  var t=setInterval(function(){if(S.inp&&S.inp.date===date&&S.irows){clearInterval(t);fn();}},200);
-  setTimeout(function(){clearInterval(t);},30000);
-  loadInput();
-}
-function vpayReport(date,r,day,other){
-  var tot=0,meals=0;Object.keys(day).forEach(function(n){tot+=day[n].amt;meals+=Math.max(0,day[n].meals);});
-  var miss=S.irows.filter(function(x){return x.n&&x.card&&!x.hold&&!x.vpay;}).map(function(x){return x.name;});
+function vpayRun(P,ds){ // 날짜마다: 일일입력이 없으면 예정대로 만들고, 결제한 분 카드결제 1
+  S.vpay=S.vpay||{};var rep=[];
+  ds.forEach(function(d){
+    var day=P.dates[d],res={date:d,hit:[],add:[],none:[],odd:[],zero:[],made:false,day:day};
+    if(!S.days[d]||!S.days[d].length){S.days[d]=dayPrefill(d);if(!(d in S.orig))S.orig[d]='';res.made=true;}
+    var L=S.days[d];S.vpay[d]=day;
+    Object.keys(day).forEach(function(nm){
+      var o=day[nm];if(o.meals<=0){res.zero.push(nm);return;}if(o.odd)res.odd.push(nm+' '+o.amt.toLocaleString()+'원');
+      if(!S.pp[nm]){res.none.push(nm);return;}
+      var ls=L.filter(function(x){return x.name.trim()===nm;});
+      if(!ls.length){ls=[{name:nm,b:'1',w:'',c:'1'}];L.push(ls[0]);res.add.push(nm);}else res.hit.push(nm);
+      var given=ls.reduce(function(a,x){return a+(nOf(x.b)||0);},0);
+      ls.forEach(function(x){x.c='1';});
+      for(var k=0;given<o.meals&&k<ls.length;k++)if(!(nOf(ls[k].b)>0)){ls[k].b='1';given++;}
+      while(given<o.meals&&given<3){L.push({name:nm,b:'1',w:ls[0].w,c:'1'});given++;}
+    });
+    res.miss=L.filter(function(x){return x.name.trim()&&nOf(x.b)>0&&cOf(x.c)==='1'&&!day[x.name.trim()];}).map(function(x){return x.name.trim();}).filter(function(n,i,a){return a.indexOf(n)===i;});
+    rep.push(res);
+  });
+  S.itab='day';S.iday=ds.length===1?ds[0]:'';renderInput();
   var li=function(t,a,c){return a.length?'<p'+(c?' style="color:'+c+'"':'')+'><b>'+t+' '+a.length+'명</b>: '+a.map(esc).join(', ')+'</p>':'';};
-  var m=modal('바우처 결제내역 · '+esc(date)+' ('+dayName(date)+')',
-    '<p>식사GO 결제 '+Object.keys(day).length+'명 · '+meals+'식 · '+tot.toLocaleString()+'원'+(other&&Object.keys(other).length?'<br><span class="muted">식사GO가 아니라서 뺀 결제: '+Object.keys(other).map(function(k){return esc(k)+' '+other[k]+'건';}).join(', ')+'</span>':'')+'</p>'+
-    li('카드로 표시',r.hit)+li('목록에 없어서 추가',r.add)+
-    li('명단에서 이름을 못 찾음 (직접 확인)',r.none,'#c4291c')+li('금액이 단가로 안 나뉨',r.odd,'#b25e00')+li('결제 후 취소',r.zero,'#777')+
-    li('카드인데 결제내역에 없음 (결제 못 했으면 「카드 보류」로)',miss,'#b25e00')+
+  var oth=P.other&&Object.keys(P.other).length?'<p class="muted">식사GO가 아니라서 뺀 결제: '+Object.keys(P.other).map(function(k){return esc(k)+' '+P.other[k]+'건';}).join(', ')+'</p>':'';
+  var m=modal('바우처 결제내역',oth+rep.map(function(x){var tot=0,ml=0;Object.keys(x.day).forEach(function(n){tot+=x.day[n].amt;ml+=Math.max(0,x.day[n].meals);});
+      return '<h4 style="margin:10px 0 4px">'+x.date+' ('+dayName(x.date)+') · 식사GO 결제 '+Object.keys(x.day).length+'명 '+ml+'식 · '+tot.toLocaleString()+'원'+(x.made?' <small class="muted">(일일입력을 예정대로 새로 만듦)</small>':'')+'</h4>'+
+        li('카드결제 1로',x.hit)+li('줄이 없어서 추가',x.add)+li('명단에서 이름을 못 찾음 (직접 확인)',x.none,'#c4291c')+li('금액이 단가로 안 나뉨',x.odd,'#b25e00')+li('결제 후 취소',x.zero,'#777')+
+        li('카드결제 1인데 결제내역에 없음 (결제 못 했으면 「보류」로)',x.miss,'#b25e00');}).join('')+
     '<p class="muted">비고에 「바우처 결제」가 붙었습니다. <b>「제공내역에 저장」을 눌러야</b> 식사GO 제공내역 카드결제(D열)에 1로 들어갑니다.</p>',
     '<button data-c>닫기</button> <button class="main" id="vpSave">제공내역에 저장</button>');
   m.querySelector('[data-c]').onclick=function(){m.remove();};
   $('vpSave').onclick=function(){m.remove();saveInput();};
-}
-function saveInput(){
-  var r=S.inp;if(!r)return;
-  var list=S.irows.filter(function(x){return x.n>0;}).map(function(x){return {name:x.name,n:x.n,worker:x.worker,card:x.card,manual:x.manual&&!x.photo?1:0,hold:x.card&&x.hold?1:0};});
-  var noW=list.filter(function(x){return !x.worker;}).length,meals=list.reduce(function(a,x){return a+x.n;},0),man=list.filter(function(x){return x.manual;}).length,hd=list.filter(function(x){return x.hold;}).length;
-  var msg=r.date+' ('+dayName(r.date)+') '+list.length+'명 '+meals+'식을 「제공내역」에 저장합니다.'+(man?'\n수기 배달 확인 '+man+'명도 함께 기록합니다.':'')+(hd?'\n카드 결제 보류 '+hd+'명을 보류 목록에 올립니다.':'')+(r.enteredRows?'\n이 날짜에 있던 '+r.enteredRows+'줄은 지우고 바꿉니다.':'')+(noW?'\n배달인력이 빈 분이 '+noW+'명 있습니다.':'')+'\n저장할까요?';
-  if(!confirm(msg))return;
-  call('입력저장',S.token,r.date,list,r.ver).then(function(x){toast('저장했습니다. (지운 줄 '+x.removed+' · 새 줄 '+x.added+(x.manual!=null?' · 수기 확인 '+x.manual+'명':'')+(x.hold?' · 카드 보류 '+x.hold+'명':'')+')');loadInput();},function(e){
-    if(/바뀌었습니다/.test((e&&e.message)||'')&&confirm('그사이 식사캠 사진 자동 입력 등으로 이 날짜 기록이 바뀌었습니다.\n지금 다시 불러올까요? (화면에서 고친 내용은 다시 해 주셔야 합니다)'))loadInput();});
 }
 /* 카드 결제 보류 목록: 나중에 카드로 결제하면 「결제 완료」 */
 function holdList(){
@@ -1865,6 +1985,21 @@ var Demo=(function(){
   Demo['입력불러오기']=function(tk,date){var r=fIn2(tk,date);r.holds={};holds.forEach(function(h){if(h.date===date)r.holds[h.name]=h.state;});r.holdPending=holds.filter(function(h){return h.state==='보류';}).length;return r;};
   Demo['배달현황']=function(tk,date){var r=fSt(tk,date);r.records=r.records.filter(function(x){return x.worker!=='조도배달';});
     Object.keys(man[date]||{}).forEach(function(n){var m=man[date][n];r.records.push({name:n,worker:m.worker,time:'',lat:null,lng:null,acc:'',mode:'수기',photo:'',by:m.by,at:m.at});});return r;};
+  /* 월별 일일입력 (체험): 이 달 지난 배달일은 예정대로 들어가 있는 것으로 */
+  var seeded={};
+  Demo['월입력불러오기']=function(tk,ym){
+    var today=ymd(new Date()),rows=[],vers={},photos={},manual={},holds2={},row=5000,people=null,last=null,ws=null,d=parseYmd(ym+'-01');
+    while(ymd(d).slice(0,7)===ym){var ds=ymd(d),r=Demo['입력불러오기'](tk,ds);people=r.people;last=r.last;ws=r.workers;
+      if(ds<today&&isDeliv(ds)&&!seeded[ds]&&!Object.keys(r.entered).length){seeded[ds]=1;
+        var L=r.people.filter(function(p){return plannedCount(p,ds);}).map(function(p,i){return {name:p.name,n:plannedCount(p,ds),worker:(r.photos[p.name]||{}).worker||'김배달',card:i%7===0?1:0};});
+        Demo['입력저장'](tk,ds,L);r=Demo['입력불러오기'](tk,ds);}
+      Object.keys(r.entered).forEach(function(n){var e=r.entered[n],p=r.people.filter(function(q){return q.name===n;})[0]||{};for(var k=0;k<e.n;k++)rows.push({row:row++,name:n,date:ds,n:1,card:e.card,worker:e.worker,self:p.self||0,eup:p.eup||'',sex:p.sex||''});});
+      if(Object.keys(r.entered).length)vers[ds]='v';
+      if(ds<=today&&isDeliv(ds))photos[ds]=r.photos;
+      if(r.manual&&Object.keys(r.manual).length)manual[ds]=r.manual;if(r.holds&&Object.keys(r.holds).length)holds2[ds]=r.holds;
+      d.setDate(d.getDate()+1);}
+    return {ym:ym,rows:rows,vers:vers,people:people,last:last,workers:ws,photos:photos,assign:{},manual:manual,holds:holds2,holdPending:holds.filter(function(h){return h.state==='보류';}).length};};
+  Demo['월입력저장']=function(tk,ym,days){var out={};Object.keys(days).forEach(function(d){out[d]=Demo['입력저장'](tk,d,days[d]);});return {saved:out};};
 })();
 
 /* ---------- 시작 ---------- */
