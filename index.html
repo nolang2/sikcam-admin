@@ -805,7 +805,8 @@ function openNav(){
 /* ---------- 식사GO 배달 주소 출력: 배달 지도에서 고른 날짜의 배달지만, 지도 순서대로 ---------- */
 var ADDR_CSS='table.addr{width:100%;border-collapse:collapse;font-size:12px}table.addr th,table.addr td{border:1px solid #000;padding:4px 3px;text-align:center}'+
   'table.addr th{background:#eef2f5}table.addr th.on{background:#a9bccb}table.addr td.l{text-align:left}table.addr tr{page-break-inside:avoid}table.addr small{font-size:10px}table.addr .nc{display:inline-block;border:1px solid #000;font-size:10px;line-height:1.3;padding:0 3px;margin-left:3px;font-weight:700}'+
-  'table.addr tr.cx td{background:#e4e4e4;-webkit-print-color-adjust:exact;print-color-adjust:exact;color:#333}table.addr tr.cx td.x{font-size:16px;font-weight:700;color:#000}table.addr tr.cx s{text-decoration-thickness:2px}table.addr tr.cx .cxl{font-size:10px;font-weight:700}';
+  'table.addr tr.cx td{background:#e4e4e4;-webkit-print-color-adjust:exact;print-color-adjust:exact;color:#333}table.addr tr.cx td.x{font-size:16px;font-weight:700;color:#000}table.addr tr.cx s{text-decoration-thickness:2px}table.addr tr.cx .cxl{font-size:10px;font-weight:700}'+
+  'table.addr td.x{font-weight:700;font-size:14px}table.addr tr.tot td{background:#eef2f5;font-weight:700;-webkit-print-color-adjust:exact;print-color-adjust:exact}table.addr tr.tot td.on{background:#a9bccb}table.addr th.on{-webkit-print-color-adjust:exact;print-color-adjust:exact}';
 /* 도시락 취소된 분도 출력물에는 코스 자리에 넣음 (매일 같은 길을 도는 배달인력이 습관처럼 들르지 않게). 지도 화면은 그대로 */
 function withCancelled(stops,cx,ord){
   var list=stops.slice(),maxIn=-1;ord=ord||[];
@@ -850,12 +851,23 @@ function weekDate(date,dn){ // date가 있는 주(월~일)의 그 요일 날짜
   var d=parseYmd(date),off=(d.getDay()+6)%7,k={'월':0,'화':1,'수':2,'목':3,'금':4,'토':5,'일':6}[dn];
   d.setDate(d.getDate()-off+k);return ymd(d);
 }
-function cxDayMark(x,dn,ed){ // 취소된 분의 화·목·금 칸: 받는 요일인데 그 주 그 요일도 취소면 X
-  var v=+(x.days&&x.days[dn])||0;if(!v)return '';
-  if(ed.indexOf(dn)>=0)return 'X';
-  var d=weekDate(S.date,dn),mv=moves().filter(function(m){return m.from===d;})[0];if(mv)d=mv.to;
-  return cancelCount(d,x.name,v)>=v?'X':(v>1?v+'개':'○');
+function dnDate(dn,ed){ // 이 출력의 그 요일 칸이 가리키는 배달일 (옮긴 배달일 반영)
+  if(ed.indexOf(dn)>=0)return S.date;
+  var d=weekDate(S.date,dn),mv=moves().filter(function(m){return m.from===d;})[0];return mv?mv.to:d;
 }
+function dayLeft(name,v,dn,ed){v=+v||0;return v?Math.max(0,v-cancelCount(dnDate(dn,ed),name,v)):0;} // 그 요일 받을 개수 v 중 취소 빼고 남은 것
+function dayCell(v,left){v=+v||0;if(!v)return '';if(!left)return 'X';if(left<v)return left+'개';return v>1?v+'개':'○';}
+function jodoDay(dn,ed){ // 그 요일 배에 싣는 조도분 {d: 도시락, n: 뉴케어}
+  var v=dn==='화'?+(S.d.cfg['조도화개수']||1):dn==='목'?+(S.d.cfg['조도목개수']||2):0,r={d:0,n:0};if(!v)return r;
+  (S.d.jodoLoad||S.d.targets.filter(isJodo)).forEach(function(t){var l=dayLeft(t.name,v,dn,ed);if(t.nc)r.n+=l;else r.d+=l;});
+  return r;
+}
+/* 배달인력의 주된 배달 지역: 설정 「배달지역」 = "이름:지역, 이름:지역" */
+function areaOf(w){
+  var m={};String((S.d&&S.d.cfg['배달지역'])||'').split(/[,，\n]/).forEach(function(x){var k=x.split(':');if(k.length>1&&k[0].trim())m[k[0].trim()]=k.slice(1).join(':').trim();});
+  return m[w]||'';
+}
+function wArea(w){var a=areaOf(w);return esc(w)+(a?' ('+esc(a)+')':'');}
 function cxWhen(name){ // 그날 걸린 취소 기간 (사유는 안 적음)
   var fr=moves().filter(function(m){return m.to===S.date;}).map(function(m){return m.from;});
   var c=S.d.cancels.filter(function(c){return c.name===name&&cxHits(c,S.date,fr);})[0];
@@ -865,21 +877,30 @@ function cxWhen(name){ // 그날 걸린 취소 기간 (사유는 안 적음)
 function addrHtml(gs,preview){
   var dt=function(v){v=+v||0;return v?(v>1?v+'개':'○'):'';},ed=effDays(S.date),mvn=moveNote(S.date);
   var th=function(dn){return '<th style="width:6%"'+(ed.indexOf(dn)>=0?' class="on"':'')+'>'+dn+'</th>';};
+  var DN=['화','목','금'];
   return gs.map(function(g){
-    var ncx=g.rows.filter(function(x){return x.cx;}).length;
-    return '<div class="pg"><h2>식사GO 배달 주소 · '+esc(S.date)+' ('+dayName(S.date)+') · '+esc(g.worker)+' <small>('+g.stops+'곳 · 도시락 '+g.meals+'개'+(g.nc?' · 뉴케어 '+g.nc+'개':'')+(ncx?' · <b>취소 '+ncx+'명</b>':'')+')</small></h2>'+
+    var ncx=g.rows.filter(function(x){return x.cx;}).length,tot={d:[0,0,0],n:[0,0,0]};
+    var cells=function(x){ // 화·목·금 칸 + 합계
+      return DN.map(function(dn,k){
+        var v=+(x.days&&x.days[dn])||0,l=x.cx&&ed.indexOf(dn)>=0?0:dayLeft(x.name,v,dn,ed);
+        if(x.nc||x.o&&x.o.t.nc)tot.n[k]+=l;else tot.d[k]+=l;
+        var c=dayCell(v,l);return '<td'+(c==='X'?' class="x"':'')+'>'+c+'</td>';
+      }).join('');
+    };
+    var body=g.rows.map(function(x){
+        if(x.sea)return '<tr><td>'+x.no+'</td><td colspan="4" class="l"><b>🚢 '+esc(x.name)+' 배에 싣기</b> · 조도 '+kindTxt(kindSum(x.list))+' ('+x.list.map(function(o){return esc(o.t.name)+(o.t.nc?'(뉴)':'')+(o.left>1?' '+o.left+'개':'');}).join(', ')+')'+
+          (x.cxj&&x.cxj.length?'<br><small>취소라 안 실음: '+x.cxj.map(function(t){return esc(t.name);}).join(', ')+'</small>':'')+'</td>'+
+          DN.map(function(dn,k){var j=jodoDay(dn,ed);tot.d[k]+=j.d;tot.n[k]+=j.n;return '<td>'+(j.d?j.d+'개':'')+(j.n?(j.d?'<br>':'')+'<small>뉴 '+j.n+'</small>':'')+'</td>';}).join('')+'<td></td></tr>';
+        if(x.cx){var cw=cxWhen(x.name);return '<tr class="cx"><td><span class="cxl">취소</span></td><td><b><s>'+esc(x.name)+'</s></b><br><span class="cxl">도시락 취소'+(cw?'<br>'+esc(cw):'')+'</span></td><td>'+esc(x.sex)+'</td><td class="l">'+esc(x.addr)+'</td><td>'+esc(x.phone)+'</td>'+
+          cells(x)+'<td>'+(x.voucher?'○':'')+'</td></tr>';}
+        return '<tr><td>'+x.no+'</td><td><b>'+esc(x.name)+'</b>'+(x.nc||x.o&&x.o.t.nc?'<span class="nc">뉴</span>':'')+(x.o&&x.o.cx?'<br><small>'+x.o.left+'개 (취소 '+x.o.cx+')</small>':'')+'</td><td>'+esc(x.sex)+'</td><td class="l">'+esc(x.addr)+'</td><td>'+esc(x.phone)+'</td>'+
+          cells(x)+'<td>'+(x.voucher?'○':'')+'</td></tr>';}).join('');
+    var totRow=function(lab,a){return '<tr class="tot"><td colspan="5">'+lab+'</td>'+a.map(function(v,k){return '<td'+(ed.indexOf(DN[k])>=0?' class="on"':'')+'>'+v+'</td>';}).join('')+'<td></td></tr>';};
+    return '<div class="pg"><h2>식사GO 배달 주소 · '+esc(S.date)+' ('+dayName(S.date)+') · '+wArea(g.worker)+' <small>('+g.stops+'곳 · 도시락 '+g.meals+'개'+(g.nc?' · 뉴케어 '+g.nc+'개':'')+(ncx?' · <b>취소 '+ncx+'명</b>':'')+')</small></h2>'+
       '<div class="sub">배송 순서대로'+(S.worker!=='*'&&S.dirty?' · 화면에 보이는 순서 (아직 「순서 저장」 안 함)':'')+(mvn?' · '+esc(mvn):'')+(ncx?' · <b>회색 줄(X)은 도시락 취소 — 가지 마세요</b>':'')+'</div>'+
       '<table class="addr"><thead><tr><th style="width:6%">순번</th><th style="width:12%">이름</th><th style="width:6%">성별</th><th>주소</th><th style="width:15%">연락처</th>'+
-      th('화')+th('목')+th('금')+'<th style="width:8%">바우처</th></tr></thead><tbody>'+
-      g.rows.map(function(x){
-        if(x.sea)return '<tr><td>'+x.no+'</td><td colspan="8" class="l"><b>🚢 '+esc(x.name)+' 배에 싣기</b> · 조도 '+kindTxt(kindSum(x.list))+' ('+x.list.map(function(o){return esc(o.t.name)+(o.t.nc?'(뉴)':'')+(o.left>1?' '+o.left+'개':'');}).join(', ')+')'+
-          (x.cxj&&x.cxj.length?'<br><small>취소라 안 실음: '+x.cxj.map(function(t){return esc(t.name);}).join(', ')+'</small>':'')+'</td></tr>';
-        if(x.cx){var cw=cxWhen(x.name);return '<tr class="cx"><td><span class="cxl">취소</span></td><td><b><s>'+esc(x.name)+'</s></b><br><span class="cxl">도시락 취소'+(cw?'<br>'+esc(cw):'')+'</span></td><td>'+esc(x.sex)+'</td><td class="l">'+esc(x.addr)+'</td><td>'+esc(x.phone)+'</td>'+
-          '<td class="x">'+cxDayMark(x,'화',ed)+'</td><td class="x">'+cxDayMark(x,'목',ed)+'</td><td class="x">'+cxDayMark(x,'금',ed)+'</td><td>'+(x.voucher?'○':'')+'</td></tr>';}
-        return '<tr><td>'+x.no+'</td><td><b>'+esc(x.name)+'</b>'+(x.nc||x.o&&x.o.t.nc?'<span class="nc">뉴</span>':'')+(x.o&&x.o.cx?'<br><small>'+x.o.left+'개 (취소 '+x.o.cx+')</small>':'')+'</td><td>'+esc(x.sex)+'</td><td class="l">'+esc(x.addr)+'</td><td>'+esc(x.phone)+'</td>'+
-          '<td>'+dt(x.days['화'])+'</td><td>'+dt(x.days['목'])+'</td><td>'+dt(x.days['금'])+'</td><td>'+(x.voucher?'○':'')+'</td></tr>';}).join('')+
-      '</tbody></table>'+
-      '<div class="foot">출력일 '+ymd(new Date())+' · 화·목·금: 식사GO 명단의 배달 요일(조도 목요일은 금요일분까지 2개), 진한 칸이 이 날 · X: 도시락 취소(이번 주 그 요일도 취소면 X) · 바우처: 카드 결제 · 뉴: 뉴케어(음료)</div></div>';}).join('');
+      th('화')+th('목')+th('금')+'<th style="width:8%">바우처</th></tr></thead><tbody>'+body+totRow('도시락 개수',tot.d)+totRow('뉴케어 개수',tot.n)+'</tbody></table>'+
+      '<div class="foot">출력일 '+ymd(new Date())+' · 화·목·금: 식사GO 명단의 배달 요일(조도 목요일은 금요일분까지 2개), 진한 칸이 이 날 · X: 도시락 취소(이번 주 그 요일 취소) · 개수: 화·목·금 칸 합계(취소 뺌, 배 싣기 포함) · 바우처: 카드 결제 · 뉴: 뉴케어(음료)</div></div>';}).join('');
 }
 function addrList(){
   var w=S.me.role==='관리자'?S.worker:S.me.name;
@@ -888,7 +909,7 @@ function addrList(){
     var gs=addrGroups(r);
     if(!gs.length){toast(S.date+' ('+dayName(S.date)+')에 배달할 곳이 없습니다.'+(w==='*'?' 담당이 정해진 분이 없으면 관리 → 담당 배정을 먼저 해 주세요.':''),true);return;}
     var html=addrHtml(gs);
-    var m=modal('식사GO 배달 주소 · '+esc(S.date)+' ('+dayName(S.date)+') · '+(w==='*'?'전체 담당자 ('+gs.length+'명분, 한 사람당 한 장)':esc(w)),'<div class="addrPrev">'+addrHtml(gs,true)+'</div>','<button data-c>닫기</button> <button class="main" id="adPrint">🖨 출력</button>');
+    var m=modal('식사GO 배달 주소 · '+esc(S.date)+' ('+dayName(S.date)+') · '+(w==='*'?'전체 담당자 ('+gs.length+'명분, 한 사람당 한 장)':wArea(w)),'<div class="addrPrev">'+addrHtml(gs,true)+'</div>','<button data-c>닫기</button> <button class="main" id="adPrint">🖨 출력</button>');
     m.querySelector('.win').classList.add('wide');
     m.querySelector('[data-c]').onclick=function(){m.remove();};
     $('adPrint').onclick=function(){
@@ -1526,7 +1547,7 @@ function admFerry(){
   $('fSave').onclick=function(){sync();call('배시간저장',S.token,F.filter(function(f){return f.time;})).then(function(r){S.d.ferry=r.ferry;toast('배 시간을 저장했습니다.');admFerry();});};
 }
 var CFG_FIELDS=[['기관명','기관 이름'],['출발지이름','출발지 (도시락 싣는 곳)'],['출발지위도','출발지 위도'],['출발지경도','출발지 경도'],
-  ['선적담당자','진도항에서 배에 싣는 담당자'],['선적항이름','조도 배 싣는 항구'],['선적항위도','항구 위도'],['선적항경도','항구 경도'],['조도출발지이름','조도 배달 출발 항구'],['조도출발지위도','조도 항구 위도'],['조도출발지경도','조도 항구 경도'],['조도읍면','조도 읍면 이름'],['조도화개수','조도 화요일 개수'],['조도목개수','조도 목요일 개수'],
+  ['배달지역','배달인력 주된 배달 지역 (이름:지역, …)'],['선적담당자','진도항에서 배에 싣는 담당자'],['선적항이름','조도 배 싣는 항구'],['선적항위도','항구 위도'],['선적항경도','항구 경도'],['조도출발지이름','조도 배달 출발 항구'],['조도출발지위도','조도 항구 위도'],['조도출발지경도','조도 항구 경도'],['조도읍면','조도 읍면 이름'],['조도화개수','조도 화요일 개수'],['조도목개수','조도 목요일 개수'],
   ['하절기시작','하절기 시작 (월-일)'],['동절기시작','동절기 시작 (월-일)'],['배연락처','배 매표소 연락처'],['서명지제목','서명지 제목'],['네이버지도ClientID','네이버 지도 Client ID'],['식사GO시트ID','식사GO 시트 ID'],['식사단가','1식 단가(원)'],['본인부담단가','자부담 1식 본인부담(원)'],['배달비단가','배달비 단가 (이름:금액, …)'],['방문기준배달인력','방문 기준으로 세는 배달인력'],['픽업비','픽업비 (이름:하루 금액)'],['청구서제목','청구서·영수증 제목'],['청구서작성인','청구서 작성인'],['기관주소','기관 주소'],['기관전화','기관 전화번호'],['자부담계좌','자부담 입금 계좌'],['관리자PIN','관리자 PIN (바꿀 때만)']];
 function admCfg(){
   var c=S.d.cfg,h='<div class="box"><h4>설정</h4><div class="form">';
