@@ -760,11 +760,19 @@ function renderFerry(){
 }
 
 /* ---------- 순서 저장 ---------- */
+function mergeOrder(keys,old){ // 오늘 목록에 없는 분(다른 요일·도시락 취소)은 예전 코스에서 바로 앞에 있던 분 뒤에 그대로 둠
+  var out=keys.slice();
+  old.forEach(function(k,i){
+    if(out.indexOf(k)>=0)return;
+    var at=0;for(var j=i-1;j>=0;j--){var p=out.indexOf(old[j]);if(p>=0){at=p+1;break;}}
+    out.splice(at,0,k);
+  });
+  return out;
+}
 function saveOrder(){
   if(!S.stops.length){toast('저장할 배달지가 없습니다.',true);return;}
   var keys=S.stops.map(function(s){return s.key;});
-  // 오늘 목록에 없는 기존 순서(다른 요일 대상)는 뒤에 그대로 유지
-  var old=S.d.orders[S.worker]||[];old.forEach(function(k){if(keys.indexOf(k)<0)keys.push(k);});
+  keys=mergeOrder(keys,S.d.orders[S.worker]||[]);
   call('순서저장',S.token,S.worker,keys).then(function(r){S.d.orders[S.worker]=r.order;S.dirty=false;renderStops();toast('배송 순서를 저장했습니다.');});
 }
 
@@ -796,34 +804,82 @@ function openNav(){
 }
 /* ---------- 식사GO 배달 주소 출력: 배달 지도에서 고른 날짜의 배달지만, 지도 순서대로 ---------- */
 var ADDR_CSS='table.addr{width:100%;border-collapse:collapse;font-size:12px}table.addr th,table.addr td{border:1px solid #000;padding:4px 3px;text-align:center}'+
-  'table.addr th{background:#eef2f5}table.addr th.on{background:#a9bccb}table.addr td.l{text-align:left}table.addr tr{page-break-inside:avoid}table.addr small{font-size:10px}table.addr .nc{display:inline-block;border:1px solid #000;font-size:10px;line-height:1.3;padding:0 3px;margin-left:3px;font-weight:700}';
-function addrGroups(r){ // 서버 명단(성별·연락처·바우처)에 그날 배달지(취소 뺀 것)를 순서대로 맞춤
+  'table.addr th{background:#eef2f5}table.addr th.on{background:#a9bccb}table.addr td.l{text-align:left}table.addr tr{page-break-inside:avoid}table.addr small{font-size:10px}table.addr .nc{display:inline-block;border:1px solid #000;font-size:10px;line-height:1.3;padding:0 3px;margin-left:3px;font-weight:700}'+
+  'table.addr tr.cx td{background:#e4e4e4;-webkit-print-color-adjust:exact;print-color-adjust:exact;color:#333}table.addr tr.cx td.x{font-size:16px;font-weight:700;color:#000}table.addr tr.cx s{text-decoration-thickness:2px}table.addr tr.cx .cxl{font-size:10px;font-weight:700}';
+/* 도시락 취소된 분도 출력물에는 코스 자리에 넣음 (매일 같은 길을 도는 배달인력이 습관처럼 들르지 않게). 지도 화면은 그대로 */
+function withCancelled(stops,cx,ord){
+  var list=stops.slice(),maxIn=-1;ord=ord||[];
+  list.forEach(function(s){var i=ord.indexOf(s.key);if(i>maxIn)maxIn=i;});
+  var items=cx.map(function(o){return {key:o.t.name,kind:'cx',o:o,lat:o.t.lat,lng:o.t.lng};});
+  items.sort(function(a,b){var ia=ord.indexOf(a.key),ib=ord.indexOf(b.key);ia=ia<0?1e6:ia;ib=ib<0?1e6:ib;return ia-ib||(a.key<b.key?-1:1);});
+  items.forEach(function(it){
+    var oi=ord.indexOf(it.key),at=list.length;
+    if(oi>=0&&oi<maxIn){ // 저장된 코스 안: 코스에서 바로 앞에 있던 분 뒤에
+      at=0;for(var j=oi-1;j>=0;j--){var k=-1;for(var q=0;q<list.length;q++)if(list[q].key===ord[j]){k=q;break;}if(k>=0){at=k+1;break;}}
+    }else if(has(it)&&list.length){ // 코스에 없으면 가장 덜 돌아가는 자리
+      var st=startFor(stops),best=1e18;
+      for(var p=0;p<=list.length;p++){
+        var a=p?list[p-1]:st,b=list[p],c=dist(a,it)+(b&&has(b)?dist(it,b)-dist(a,b):0);
+        if(c<best){best=c;at=p;}
+      }
+    }
+    list.splice(at,0,it);
+  });
+  return list;
+}
+function jodoCx(date){ // 그날 배에 안 싣는 조도 분 (전부 취소)
+  var src=S.d.jodoLoad||S.d.targets.filter(isJodo),r=[];
+  src.forEach(function(t){var due=dueCount(t,date);if(due&&cancelCount(date,t.name,due)>=due)r.push(t);});
+  return r;
+}
+function addrGroups(r){ // 서버 명단(성별·연락처·바우처)에 그날 배달지를 순서대로 맞춤. 취소된 분도 넣고 표시
   var by={};r.groups.forEach(function(g){g.rows.forEach(function(x){by[x.name]=x;});});
   var src=S.worker==='*'?groupsFor(S.date).filter(function(g){return g.w;}).map(function(g){return {w:g.w,stops:g.stops,cx:g.cx};}):[{w:S.worker,stops:S.stops,cx:S.cx||[]}];
-  return src.filter(function(g){return g.stops.length;}).map(function(g){
-    var meals=0,nc=0,rows=g.stops.map(function(s,i){
-      if(s.kind==='sea'){var k=kindSum(s.list);meals+=k.d;nc+=k.n;return {no:i+1,sea:1,name:s.name,count:s.count,list:s.list};}
-      var t=s.o.t,x=by[t.name]||{name:t.name,sex:'',addr:t.addr,phone:'',days:t.days,voucher:0,nc:t.nc};if(t.nc)nc+=s.o.left;else meals+=s.o.left;
-      return Object.assign({},x,{no:i+1,o:s.o});
+  return src.filter(function(g){return g.stops.length||g.cx.length;}).map(function(g){
+    var meals=0,nc=0,no=0,full=withCancelled(g.stops,g.cx,S.d.orders[g.w]),rows=full.map(function(s){
+      if(s.kind==='sea'){var k=kindSum(s.list);meals+=k.d;nc+=k.n;return {no:++no,sea:1,name:s.name,count:s.count,list:s.list,cxj:jodoCx(S.date)};}
+      var t=s.o.t,x=by[t.name]||{name:t.name,sex:'',addr:t.addr,phone:'',days:t.days,voucher:0,nc:t.nc};
+      if(s.kind==='cx')return Object.assign({},x,{no:0,cx:1,o:s.o});
+      if(t.nc)nc+=s.o.left;else meals+=s.o.left;
+      return Object.assign({},x,{no:++no,o:s.o});
     });
-    return {worker:g.w,rows:rows,meals:meals,nc:nc,cx:g.cx};
+    return {worker:g.w,rows:rows,stops:no,meals:meals,nc:nc,cx:g.cx};
   });
+}
+function weekDate(date,dn){ // date가 있는 주(월~일)의 그 요일 날짜
+  var d=parseYmd(date),off=(d.getDay()+6)%7,k={'월':0,'화':1,'수':2,'목':3,'금':4,'토':5,'일':6}[dn];
+  d.setDate(d.getDate()-off+k);return ymd(d);
+}
+function cxDayMark(x,dn,ed){ // 취소된 분의 화·목·금 칸: 받는 요일인데 그 주 그 요일도 취소면 X
+  var v=+(x.days&&x.days[dn])||0;if(!v)return '';
+  if(ed.indexOf(dn)>=0)return 'X';
+  var d=weekDate(S.date,dn),mv=moves().filter(function(m){return m.from===d;})[0];if(mv)d=mv.to;
+  return cancelCount(d,x.name,v)>=v?'X':(v>1?v+'개':'○');
+}
+function cxWhen(name){ // 그날 걸린 취소 기간 (사유는 안 적음)
+  var fr=moves().filter(function(m){return m.to===S.date;}).map(function(m){return m.from;});
+  var c=S.d.cancels.filter(function(c){return c.name===name&&cxHits(c,S.date,fr);})[0];
+  if(!c)return '';var e=cxEnd(c);
+  return c.end==='계속'?c.date.slice(5)+'부터 계속':e===c.date?c.date.slice(5)+' 하루':c.date.slice(5)+'~'+e.slice(5);
 }
 function addrHtml(gs,preview){
   var dt=function(v){v=+v||0;return v?(v>1?v+'개':'○'):'';},ed=effDays(S.date),mvn=moveNote(S.date);
   var th=function(dn){return '<th style="width:6%"'+(ed.indexOf(dn)>=0?' class="on"':'')+'>'+dn+'</th>';};
   return gs.map(function(g){
-    return '<div class="pg"><h2>식사GO 배달 주소 · '+esc(S.date)+' ('+dayName(S.date)+') · '+esc(g.worker)+' <small>('+g.rows.length+'곳 · 도시락 '+g.meals+'개'+(g.nc?' · 뉴케어 '+g.nc+'개':'')+')</small></h2>'+
-      '<div class="sub">배송 순서대로'+(S.worker!=='*'&&S.dirty?' · 화면에 보이는 순서 (아직 「순서 저장」 안 함)':'')+(mvn?' · '+esc(mvn):'')+' · 도시락 취소된 분은 뺐습니다</div>'+
+    var ncx=g.rows.filter(function(x){return x.cx;}).length;
+    return '<div class="pg"><h2>식사GO 배달 주소 · '+esc(S.date)+' ('+dayName(S.date)+') · '+esc(g.worker)+' <small>('+g.stops+'곳 · 도시락 '+g.meals+'개'+(g.nc?' · 뉴케어 '+g.nc+'개':'')+(ncx?' · <b>취소 '+ncx+'명</b>':'')+')</small></h2>'+
+      '<div class="sub">배송 순서대로'+(S.worker!=='*'&&S.dirty?' · 화면에 보이는 순서 (아직 「순서 저장」 안 함)':'')+(mvn?' · '+esc(mvn):'')+(ncx?' · <b>회색 줄(X)은 도시락 취소 — 가지 마세요</b>':'')+'</div>'+
       '<table class="addr"><thead><tr><th style="width:6%">순번</th><th style="width:12%">이름</th><th style="width:6%">성별</th><th>주소</th><th style="width:15%">연락처</th>'+
       th('화')+th('목')+th('금')+'<th style="width:8%">바우처</th></tr></thead><tbody>'+
       g.rows.map(function(x){
-        if(x.sea)return '<tr><td>'+x.no+'</td><td colspan="8" class="l"><b>🚢 '+esc(x.name)+' 배에 싣기</b> · 조도 '+kindTxt(kindSum(x.list))+' ('+x.list.map(function(o){return esc(o.t.name)+(o.t.nc?'(뉴)':'')+(o.left>1?' '+o.left+'개':'');}).join(', ')+')</td></tr>';
+        if(x.sea)return '<tr><td>'+x.no+'</td><td colspan="8" class="l"><b>🚢 '+esc(x.name)+' 배에 싣기</b> · 조도 '+kindTxt(kindSum(x.list))+' ('+x.list.map(function(o){return esc(o.t.name)+(o.t.nc?'(뉴)':'')+(o.left>1?' '+o.left+'개':'');}).join(', ')+')'+
+          (x.cxj&&x.cxj.length?'<br><small>취소라 안 실음: '+x.cxj.map(function(t){return esc(t.name);}).join(', ')+'</small>':'')+'</td></tr>';
+        if(x.cx){var cw=cxWhen(x.name);return '<tr class="cx"><td><span class="cxl">취소</span></td><td><b><s>'+esc(x.name)+'</s></b><br><span class="cxl">도시락 취소'+(cw?'<br>'+esc(cw):'')+'</span></td><td>'+esc(x.sex)+'</td><td class="l">'+esc(x.addr)+'</td><td>'+esc(x.phone)+'</td>'+
+          '<td class="x">'+cxDayMark(x,'화',ed)+'</td><td class="x">'+cxDayMark(x,'목',ed)+'</td><td class="x">'+cxDayMark(x,'금',ed)+'</td><td>'+(x.voucher?'○':'')+'</td></tr>';}
         return '<tr><td>'+x.no+'</td><td><b>'+esc(x.name)+'</b>'+(x.nc||x.o&&x.o.t.nc?'<span class="nc">뉴</span>':'')+(x.o&&x.o.cx?'<br><small>'+x.o.left+'개 (취소 '+x.o.cx+')</small>':'')+'</td><td>'+esc(x.sex)+'</td><td class="l">'+esc(x.addr)+'</td><td>'+esc(x.phone)+'</td>'+
           '<td>'+dt(x.days['화'])+'</td><td>'+dt(x.days['목'])+'</td><td>'+dt(x.days['금'])+'</td><td>'+(x.voucher?'○':'')+'</td></tr>';}).join('')+
       '</tbody></table>'+
-      (preview&&g.cx.length?'<div class="foot" style="color:#c4291c">도시락 취소로 뺀 분: '+g.cx.map(function(o){return esc(o.t.name);}).join(', ')+'</div>':'')+
-      '<div class="foot">출력일 '+ymd(new Date())+' · 화·목·금: 식사GO 명단의 배달 요일(조도 목요일은 금요일분까지 2개), 진한 칸이 이 날 · 바우처: 카드 결제 · 뉴: 뉴케어(음료)</div></div>';}).join('');
+      '<div class="foot">출력일 '+ymd(new Date())+' · 화·목·금: 식사GO 명단의 배달 요일(조도 목요일은 금요일분까지 2개), 진한 칸이 이 날 · X: 도시락 취소(이번 주 그 요일도 취소면 X) · 바우처: 카드 결제 · 뉴: 뉴케어(음료)</div></div>';}).join('');
 }
 function addrList(){
   var w=S.me.role==='관리자'?S.worker:S.me.name;
