@@ -1176,7 +1176,7 @@ function renderSign(){
 function pageInput(){
   if(!S.idate)S.idate=ymd(new Date());
   $('main').innerHTML='<div class="ttl"><h3>도시락 입력</h3><span class="sp"></span>'+
-    '<input type="date" id="iDate" value="'+S.idate+'"> <button id="iPhoto">📷 식사캠 사진으로 채우기</button> <button id="iHold">💳 카드 보류 목록</button> <button class="main" id="iSave">제공내역에 저장</button></div>'+
+    '<input type="date" id="iDate" value="'+S.idate+'"> <button id="iPhoto">📷 식사캠 사진으로 채우기</button> <button id="iVpay" title="차세대 전자바우처시스템에서 내려받은 하루 결제내역(엑셀)을 올리면 결제한 분을 「카드」로 표시">💳 바우처 결제내역 올리기</button><input type="file" id="iVfile" accept=".xlsx,.xls,.csv" class="hide"> <button id="iHold">💳 카드 보류 목록</button> <button class="main" id="iSave">제공내역에 저장</button></div>'+
     '<div id="iInfo" class="sum" style="max-width:900px">불러오는 중…</div>'+
     '<div class="tools"><input id="iFind" placeholder="이름·읍면·배달인력 검색"> <select id="iShow"><option value="">전체</option><option value="on">제공</option><option value="off">미제공</option><option value="nop">예정인데 사진 없음</option><option value="nochk">제공인데 확인 안 됨</option><option value="man">수기 확인</option></select>'+
     ' <select id="iMw"><option value="">배달인력 고르기</option></select> <button id="iMb" title="고른 배달인력이 맡은 「제공」 줄 중 사진이 없는 분을 모두 수기 확인으로 표시">✍ 수기 완료로 표시</button>'+
@@ -1191,6 +1191,8 @@ function pageInput(){
     S.irows.push(inputRow(p,0,true));$('iAdd').value='';renderInput();};
   $('iSave').onclick=saveInput;
   $('iHold').onclick=holdList;
+  $('iVpay').onclick=function(){$('iVfile').value='';$('iVfile').click();};
+  $('iVfile').onchange=function(){var f=this.files[0];if(f)vpayFile(f);};
   $('iMb').onclick=function(){var w=$('iMw').value,n=0;if(!w){toast('배달인력을 골라 주세요.',true);return;}
     S.irows.forEach(function(r){if(r.worker===w&&r.n&&!r.photo&&!r.manual){r.manual=1;n++;}});
     renderInput();toast(w+' 님 '+n+'명을 수기 완료로 표시했습니다. 저장해야 기록됩니다.');};
@@ -1229,7 +1231,8 @@ function loadInput(){
     r.people.forEach(function(p){var plan=plannedCount(p,date);if(plan||r.entered[p.name]||r.photos[p.name]){rows.push(inputRow(p,plan));seen[p.name]=1;}});
     Object.keys(r.entered).forEach(function(n){if(!seen[n])rows.push({name:n,eup:'',plan:0,cx:0,photo:r.photos[n]||null,ent:true,n:r.entered[n].n,worker:r.entered[n].worker,card:r.entered[n].card,unknown:true,manual:(r.manual||{})[n]?1:0,mInfo:(r.manual||{})[n]||null,hold:(r.holds||{})[n]==='보류'?1:0,holdPaid:(r.holds||{})[n]==='결제함'?1:0});});
     rows.sort(function(a,b){return (a.worker||'힣')<(b.worker||'힣')?-1:(a.worker||'힣')>(b.worker||'힣')?1:(a.eup<b.eup?-1:a.eup>b.eup?1:(a.name<b.name?-1:1));});
-    S.irows=rows;
+    S.irows=rows;S.vpayOn=false;
+    var vp=vpayLoad(date);if(vp)vpayApply(vp,true);
     $('iHold').textContent='💳 카드 보류 목록'+(r.holdPending?' ('+r.holdPending+')':'');
     $('iAll').innerHTML=r.people.filter(function(p){return !p.end;}).map(function(p){return '<option value="'+esc(p.name)+'">'+esc(p.eup)+'</option>';}).join('');
     var mw=$('iMw').value;$('iMw').innerHTML='<option value="">배달인력 고르기</option>'+r.workers.map(function(w){return '<option'+(w===mw?' selected':'')+'>'+esc(w)+'</option>';}).join('');
@@ -1260,13 +1263,102 @@ function renderInput(){
       '<td><select data-c="'+i+'"'+(x.card&&x.hold?' style="color:var(--cur);font-weight:700"':'')+'><option value="0">진도군</option><option value="1"'+(x.card&&!x.hold?' selected':'')+'>카드</option><option value="2"'+(x.card&&x.hold?' selected':'')+'>카드 보류</option></select>'+
         (x.holdPaid?' <span class="tag ok" title="보류했다가 나중에 카드 결제함">보류→결제함</span>':'')+'</td>'+
       '<td>'+chk+'</td>'+
-      '<td class="l">'+(x.cx?'<span class="tag no">취소 '+x.cx+'</span> ':'')+(x.ent?'<span class="tag sea">입력됨</span> ':'')+(x.added?'<span class="tag">추가</span> ':'')+(x.unknown?'<span class="tag no">명단에 없음</span>':'')+'</td></tr>';
+      '<td class="l">'+(x.cx?'<span class="tag no">취소 '+x.cx+'</span> ':'')+(x.ent?'<span class="tag sea">입력됨</span> ':'')+(x.vpay?'<span class="tag ok" title="차세대 전자바우처시스템 결제 '+esc(x.vpay.time||'')+' · '+x.vpay.amt.toLocaleString()+'원'+(x.vpay.by?' · '+esc(x.vpay.by):'')+'">바우처 결제'+(x.vpay.meals>1?' '+x.vpay.meals+'식':'')+'</span> ':(S.vpayOn&&x.n&&x.card&&!x.hold?'<span class="tag no" title="올린 결제내역에 없음 — 결제를 못 했으면 「카드 보류」로">결제내역 없음</span> ':''))+(x.added?'<span class="tag">추가</span> ':'')+(x.unknown?'<span class="tag no">명단에 없음</span>':'')+'</td></tr>';
   });
   $('iTbl').innerHTML=h+'</table>';
   [].forEach.call($('iTbl').querySelectorAll('select[data-n]'),function(el){el.onchange=function(){S.irows[+el.getAttribute('data-n')].n=+el.value;renderInput();};});
   [].forEach.call($('iTbl').querySelectorAll('select[data-w]'),function(el){el.onchange=function(){S.irows[+el.getAttribute('data-w')].worker=el.value;};});
   [].forEach.call($('iTbl').querySelectorAll('select[data-c]'),function(el){el.onchange=function(){var x=S.irows[+el.getAttribute('data-c')],v=+el.value;x.card=v>0?1:0;x.hold=v===2?1:0;renderInput();};});
   [].forEach.call($('iTbl').querySelectorAll('input[data-m]'),function(el){el.onchange=function(){S.irows[+el.getAttribute('data-m')].manual=el.checked?1:0;renderInput();};});
+}
+/* ---------- 차세대 전자바우처시스템 결제내역(엑셀) → 카드 표시 ----------
+   열: 승인일시 · 결제구분 · 대상자명 · 대상자 생년월일 · 제공인력명 · 총금액 (머리글 이름으로 찾음, 마지막 「합계」 줄은 뺌) */
+var XLSX_URL='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+function loadXlsx(){
+  if(window.XLSX)return Promise.resolve(window.XLSX);
+  return new Promise(function(ok,no){var sc=document.createElement('script');sc.src=XLSX_URL;sc.onload=function(){window.XLSX?ok(window.XLSX):no(new Error('엑셀 읽기 도구를 불러오지 못했습니다.'));};sc.onerror=function(){no(new Error('엑셀 읽기 도구를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.'));};document.head.appendChild(sc);});
+}
+function vpayParse(rows){ // rows: 2차원 배열 → {dates:{날짜:{이름:{amt,meals,n,time,by}}}, bad:[]}
+  var norm=function(v){return String(v==null?'':v).replace(/\s+/g,'');};
+  var hi=-1;for(var i=0;i<Math.min(rows.length,15);i++){if(rows[i].map(norm).indexOf('대상자명')>=0){hi=i;break;}}
+  if(hi<0)throw new Error('「대상자명」 열을 찾지 못했습니다. 차세대 전자바우처시스템에서 내려받은 결제내역 파일인지 확인해 주세요.');
+  var H=rows[hi].map(norm),col=function(n){return H.indexOf(n);};
+  var cN=col('대상자명'),cT=col('승인일시'),cK=col('결제구분'),cA=col('총금액'),cW=col('제공인력명'),cB=col('대상자생년월일');
+  var unit=+(S.d.cfg['식사단가']||11000)||11000,out={},cnt=0;
+  rows.slice(hi+1).forEach(function(r){
+    var nm=String(r[cN]==null?'':r[cN]).trim();if(!nm||/합계/.test(norm(r[0])+norm(r[1])))return;
+    var t=String(cT>=0&&r[cT]!=null?r[cT]:'').trim(),d=(t.match(/(\d{4})[-.\/](\d{1,2})[-.\/](\d{1,2})/)||[]);
+    var date=d.length?d[1]+'-'+pad(+d[2])+'-'+pad(+d[3]):'';
+    var amt=+String(cA>=0&&r[cA]!=null?r[cA]:unit).replace(/[^\d.-]/g,'')||0,kind=cK>=0?String(r[cK]||''):'';
+    if(/취소/.test(kind)&&amt>0)amt=-amt;
+    var day=out[date]||(out[date]={}),o=day[nm]||(day[nm]={amt:0,n:0,time:'',by:'',birth:cB>=0?String(r[cB]||'').trim():''});
+    o.amt+=amt;o.n++;if(t&&amt>0)o.time=t.slice(11)||t;if(cW>=0&&r[cW])o.by=String(r[cW]).trim();cnt++;
+  });
+  if(!cnt)throw new Error('결제 줄이 없습니다.');
+  Object.keys(out).forEach(function(d){Object.keys(out[d]).forEach(function(n){var o=out[d][n];o.meals=Math.round(o.amt/unit);o.odd=o.amt%unit!==0;});});
+  return {dates:out,unit:unit};
+}
+function vpayKey(date){return 'sikcamVpay:'+date;}
+function vpayLoad(date){try{return JSON.parse(localStorage.getItem(vpayKey(date))||'null');}catch(e){return null;}}
+function vpayApply(day,quiet){ // day: {이름:{amt,meals,...}} → 그 날짜 화면에 카드 표시
+  var res={hit:[],add:[],none:[],odd:[],zero:[]};S.vpayOn=true;
+  S.irows.forEach(function(x){delete x.vpay;});
+  Object.keys(day).forEach(function(nm){
+    var o=day[nm];if(o.meals<=0){res.zero.push(nm);return;}
+    if(o.odd)res.odd.push(nm+' '+o.amt.toLocaleString()+'원');
+    var x=S.irows.filter(function(r){return r.name===nm;})[0];
+    if(!x&&quiet)return;
+    if(!x){var p=(S.inp.people||[]).filter(function(q){return q.name===nm;})[0];
+      if(!p){res.none.push(nm);return;}
+      x=inputRow(p,0,true);S.irows.push(x);res.add.push(nm);}
+    else res.hit.push(nm);
+    x.vpay=o;
+    if(!quiet){x.card=1;x.hold=0;if(x.n<o.meals)x.n=Math.min(3,o.meals);}
+  });
+  return res;
+}
+function vpayFile(f){
+  if(!S.inp){toast('도시락 입력 화면이 아직 안 열렸습니다.',true);return;}
+  busy(true);
+  loadXlsx().then(function(X){return f.arrayBuffer().then(function(buf){
+    var wb=X.read(buf,{type:'array',raw:false}),ws=wb.Sheets[wb.SheetNames[0]];
+    return vpayParse(X.utils.sheet_to_json(ws,{header:1,raw:false,defval:''}));});}).then(function(P){
+    busy(false);
+    var ds=Object.keys(P.dates).filter(Boolean).sort(),cur=S.inp.date;
+    var go=function(date){
+      var day=P.dates[date]||P.dates[''];
+      try{localStorage.setItem(vpayKey(date),JSON.stringify(day));}catch(e){}
+      var r=vpayApply(day);renderInput();vpayReport(date,r,day);
+    };
+    if(ds.length&&ds.indexOf(cur)<0){
+      var d0=ds[ds.length-1];
+      if(!confirm('이 파일은 '+ds.join(', ')+' 결제내역입니다.\n화면 날짜를 '+d0+'(으)로 바꿔서 넣을까요?'))return;
+      try{localStorage.setItem(vpayKey(d0),JSON.stringify(P.dates[d0]));}catch(e){}
+      S.idate=d0;$('iDate').value=d0;
+      loadInputThen(d0,function(){var r=vpayApply(P.dates[d0]);renderInput();vpayReport(d0,r,P.dates[d0]);});
+      return;
+    }
+    go(ds.length?cur:'');
+  },function(e){busy(false);toast((e&&e.message)||'파일을 읽지 못했습니다.',true);});
+}
+function loadInputThen(date,fn){ // 날짜를 바꿔 불러온 뒤 fn
+  var t=setInterval(function(){if(S.inp&&S.inp.date===date&&S.irows){clearInterval(t);fn();}},200);
+  setTimeout(function(){clearInterval(t);},30000);
+  loadInput();
+}
+function vpayReport(date,r,day){
+  var tot=0,meals=0;Object.keys(day).forEach(function(n){tot+=day[n].amt;meals+=Math.max(0,day[n].meals);});
+  var miss=S.irows.filter(function(x){return x.n&&x.card&&!x.hold&&!x.vpay;}).map(function(x){return x.name;});
+  var li=function(t,a,c){return a.length?'<p'+(c?' style="color:'+c+'"':'')+'><b>'+t+' '+a.length+'명</b>: '+a.map(esc).join(', ')+'</p>':'';};
+  var m=modal('바우처 결제내역 · '+esc(date)+' ('+dayName(date)+')',
+    '<p>결제 '+Object.keys(day).length+'명 · '+meals+'식 · '+tot.toLocaleString()+'원</p>'+
+    li('카드로 표시',r.hit)+li('목록에 없어서 추가',r.add)+
+    li('명단에서 이름을 못 찾음 (직접 확인)',r.none,'#c4291c')+li('금액이 단가로 안 나뉨',r.odd,'#b25e00')+li('결제 후 취소',r.zero,'#777')+
+    li('카드인데 결제내역에 없음 (결제 못 했으면 「카드 보류」로)',miss,'#b25e00')+
+    '<p class="muted">비고에 「바우처 결제」가 붙었습니다. <b>「제공내역에 저장」을 눌러야</b> 식사GO 제공내역 카드결제(D열)에 1로 들어갑니다.</p>',
+    '<button data-c>닫기</button> <button class="main" id="vpSave">제공내역에 저장</button>');
+  m.querySelector('[data-c]').onclick=function(){m.remove();};
+  $('vpSave').onclick=function(){m.remove();saveInput();};
 }
 function saveInput(){
   var r=S.inp;if(!r)return;
