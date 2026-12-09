@@ -188,7 +188,7 @@ table.sheet{border-collapse:collapse;font-size:14px;min-width:760px}table.sheet 
 table.sheet td{border:1px solid #d7dde2;padding:0;height:27px;text-align:center}table.sheet td.rn,table.sheet th.rn{background:#f3f3f3;color:#888;font-size:11px;width:34px;padding:0 4px}
 table.sheet td input{border:none;width:100%;height:26px;padding:0 6px;font:inherit;background:transparent;border-radius:0}table.sheet td input:focus{outline:2px solid var(--teal);outline-offset:-2px;background:#fff}
 table.sheet td input.ctr{text-align:center;width:76px}table.sheet td:nth-child(2) input{width:110px}table.sheet td:nth-child(4) input{width:100px}
-table.sheet td.ro{background:#fafbfc;color:#555;font-size:12.5px;padding:0 6px;white-space:nowrap}table.sheet td.l{text-align:left}table.sheet tr.off td input{color:#aaa}table.sheet tr.blank td:nth-child(3){background:#fffbe6}
+table.sheet td.ro{background:#fafbfc;color:#555;font-size:12.5px;padding:0 6px;white-space:nowrap}table.sheet td.l{text-align:left}table.sheet tr.off td,table.sheet tr.off td.ro{background:#e4e7eb;color:#8a9199}table.sheet tr.off td input{color:#8a9199}table.sheet tr.off td:nth-child(2) input{text-decoration:line-through}table.sheet tr.blank td:nth-child(3){background:#fffbe6}
 table.sheet.ro td{padding:2px 8px}
 #mBody{overflow-x:auto;padding-bottom:6px}
 table.inp td{padding:3px 5px}
@@ -1211,9 +1211,14 @@ function loadInput(after){
     S.days={};S.orig={};
     r.rows.forEach(function(x){var L=S.days[x.date]||(S.days[x.date]=[]),h=((r.holds[x.date]||{})[x.name]==='보류');
       for(var k=0;k<Math.max(1,x.n);k++)L.push({name:x.name,b:'1',w:x.worker,c:x.card?(h?'보류':'1'):''});});
+    var Z=r.zeros||{};Object.keys(Z).forEach(function(d){if(!S.days[d])S.days[d]=[];});
     // 이미 기록이 있는 날짜도 그날 배달 대상자는 모두 보이게: 제공내역에 없는 분은 빈칸 줄로 붙임 (2026-12-09)
-    Object.keys(S.days).forEach(function(d){if(!isDeliv(d))return;var L=S.days[d];
-      dayPrefill(d).forEach(function(x){if(!L.some(function(y){return y.name.trim()===x.name;})&&!L.some(function(y){return y._add===x.name;})){x._add=x.name;L.push(x);}});
+    Object.keys(S.days).forEach(function(d){var L=S.days[d];
+      if(isDeliv(d))dayPrefill(d).forEach(function(x){if(!L.some(function(y){return y.name.trim()===x.name;})&&!L.some(function(y){return y._add===x.name;})){x._add=x.name;L.push(x);}});
+      // 배달여부 0으로 저장한 분 (「배달안함」 탭): 0·회색으로 (2026-12-09)
+      var z=Z[d]||{};Object.keys(z).forEach(function(nm){var hit=L.filter(function(y){return y.name.trim()===nm&&String(y.b).trim()!=='1';});
+        if(L.some(function(y){return y.name.trim()===nm&&String(y.b).trim()==='1';}))return;
+        if(hit.length)hit.forEach(function(y){y.b='0';y.c='';});else L.push({name:nm,b:'0',w:z[nm]||'',c:''});});
       L.forEach(function(x){delete x._add;});S.days[d]=sortDay(L);});
     Object.keys(S.days).forEach(function(d){S.orig[d]=dayKey(S.days[d]);});
     if(!S.iday||S.iday.slice(0,7)!==ym)S.iday='';
@@ -1414,8 +1419,10 @@ function saveInput(){
   if(unk.length){toast('「대상자 명단」에 없는 이름이 있습니다: '+unk.slice(0,5).join(', ')+' — 명단에 먼저 넣거나 이름을 고쳐 주세요.',true);return;}
   var blanks=0;ds.forEach(function(d){S.days[d].forEach(function(x){if(x.name.trim()&&String(x.b).trim()==='')blanks++;});});
   if(!confirm((blanks?'배달여부가 빈칸인 '+blanks+'줄은 미제공으로 보고 넣지 않습니다.\n\n':'')+ds.map(function(d){return d+' ('+dayName(d)+') '+days[d].reduce(function(a,o){return a+o.n;},0)+'식';}).join('\n')+'\n\n이 '+ds.length+'일을 「제공내역」에 저장합니다. 그 날짜에 있던 줄은 지금 화면 내용으로 바뀝니다. 저장할까요?'))return;
-  var vers={};ds.forEach(function(d){if(r.vers[d]!=null)vers[d]=r.vers[d];});
-  call('월입력저장',S.token,S.ym,days,vers).then(function(x){
+  var vers={},zeros={};ds.forEach(function(d){if(r.vers[d]!=null)vers[d]=r.vers[d];
+    var got={};days[d].forEach(function(o){got[o.name]=1;});zeros[d]=[];
+    S.days[d].forEach(function(x){var nm=x.name.trim();if(nm&&!got[nm]&&String(x.b).trim()==='0'){got[nm]=1;zeros[d].push({name:nm,worker:x.w.trim()});}});});
+  call('월입력저장',S.token,S.ym,days,vers,zeros).then(function(x){
     var s=Object.keys(x.saved).map(function(d){var o=x.saved[d];return d.slice(5)+' 지움 '+o.removed+' · 새 줄 '+o.added;}).join(' / ');
     toast('저장했습니다. '+s);loadInput();
   },function(e){if(/바뀌었습니다/.test((e&&e.message)||'')&&confirm('그사이 식사캠 사진 자동 입력 등으로 제공내역이 바뀌었습니다.\n다시 불러올까요? (화면에서 고친 내용은 다시 해 주셔야 합니다)'))loadInput();});
@@ -2019,8 +2026,8 @@ var Demo=(function(){
       if(ds<=today&&isDeliv(ds))photos[ds]=r.photos;
       if(r.manual&&Object.keys(r.manual).length)manual[ds]=r.manual;if(r.holds&&Object.keys(r.holds).length)holds2[ds]=r.holds;
       d.setDate(d.getDate()+1);}
-    return {ym:ym,rows:rows,vers:vers,people:people,last:last,workers:ws,photos:photos,assign:{},manual:manual,holds:holds2,holdPending:holds.filter(function(h){return h.state==='보류';}).length};};
-  Demo['월입력저장']=function(tk,ym,days){var out={};Object.keys(days).forEach(function(d){out[d]=Demo['입력저장'](tk,d,days[d]);});return {saved:out};};
+    return {ym:ym,rows:rows,vers:vers,people:people,last:last,workers:ws,photos:photos,assign:{},manual:manual,holds:holds2,holdPending:holds.filter(function(h){return h.state==='보류';}).length,zeros:JSON.parse(JSON.stringify(Demo._zero||{}))};};
+  Demo['월입력저장']=function(tk,ym,days,vers,zeros){var out={};Demo._zero=Demo._zero||{};Object.keys(days).forEach(function(d){out[d]=Demo['입력저장'](tk,d,days[d]);var z={};((zeros||{})[d]||[]).forEach(function(x){z[x.name]=x.worker;});Demo._zero[d]=z;});return {saved:out};};
 })();
 
 /* ---------- 시작 ---------- */
