@@ -1214,7 +1214,7 @@ function loadInput(after){
     // 이미 기록이 있는 날짜도 그날 배달 대상자는 모두 보이게: 제공내역에 없는 분은 빈칸 줄로 붙임 (2026-12-09)
     Object.keys(S.days).forEach(function(d){if(!isDeliv(d))return;var L=S.days[d];
       dayPrefill(d).forEach(function(x){if(!L.some(function(y){return y.name.trim()===x.name;})&&!L.some(function(y){return y._add===x.name;})){x._add=x.name;L.push(x);}});
-      L.forEach(function(x){delete x._add;});});
+      L.forEach(function(x){delete x._add;});S.days[d]=sortDay(L);});
     Object.keys(S.days).forEach(function(d){S.orig[d]=dayKey(S.days[d]);});
     if(!S.iday||S.iday.slice(0,7)!==ym)S.iday='';
     renderInput();if(after)after();
@@ -1235,8 +1235,17 @@ function dayPrefill(date){
     var w=(photo&&photo.worker)||r.assign[p.name]||(la&&la.worker)||p.worker||'',c=cardDefault(p,date,la)?(hd[p.name]==='보류'?'보류':'1'):'';
     for(var k=0;k<Math.max(plan,1);k++)L.push({name:p.name,b:'',w:w,c:'',cx:k>=give?1:0,cd:c});
   });
-  L.sort(function(a,b){return (a.w||'힣')<(b.w||'힣')?-1:(a.w||'힣')>(b.w||'힣')?1:((S.pp[a.name]||{}).eup||'')<((S.pp[b.name]||{}).eup||'')?-1:((S.pp[a.name]||{}).eup||'')>((S.pp[b.name]||{}).eup||'')?1:a.name<b.name?-1:a.name>b.name?1:0;});
-  return L;
+  return sortDay(L);
+}
+/* 배달인력마다 배달 순서대로 (배달 지도에 저장한 순서). 배달인력 순서는 배달 지도 담당자 순, 이름 없는 줄은 맨 뒤 */
+function sortDay(L){
+  var ws=(S.d&&S.d.workers)||[],od=(S.d&&S.d.orders)||{};
+  var wi=function(w){var i=ws.indexOf(w);return w?(i<0?500:i):999;};
+  var oi=function(x){var o=od[x.w]||[],i=o.indexOf(x.name.trim());return i<0?1e5:i;};
+  var tw=function(x){var t=(S.d&&S.d.targets||[]).filter(function(t){return t.name===x.name.trim();})[0];return t&&t.worker||'';};
+  var key=L.map(function(x,i){var w=x.w||tw(x);return {x:x,i:i,e:x.name.trim()?0:1,w:wi(w),o:oi({w:w,name:x.name}),n:x.name.trim()};});
+  key.sort(function(a,b){return a.e-b.e||a.w-b.w||a.o-b.o||(a.n<b.n?-1:a.n>b.n?1:0)||a.i-b.i;});
+  return key.map(function(k){return k.x;});
 }
 function addDay(date,quiet){
   if(!date||date.slice(0,7)!==S.ym){toast('이 달('+S.ym+') 안의 날짜를 골라 주세요.',true);return false;}
