@@ -1816,14 +1816,30 @@ function pagePeople(){
   $('main').innerHTML='<div class="ttl"><h3>대상자 관리</h3><span class="muted">원본: 식사GO 「대상자 명단」</span><span class="sp"></span><button class="main" id="pNew">+ 새 대상자</button></div>'+
     '<div class="tools"><input id="pFind" placeholder="이름·주소·읍면·연락처 검색" style="width:220px"> '+
     '<select id="pShow"><option value="on">이용 중</option><option value="end">종결</option><option value="">전체</option><option value="v">바우처 대상</option><option value="nc">뉴케어</option><option value="nw">배달담당 없음</option><option value="cam">식사캠 명단과 다름</option></select>'+
-    '<span class="sp"></span><span id="pCnt" class="muted"></span></div><div id="pTbl"><div class="empty">불러오는 중…</div></div>'+
+    '<span class="sp"></span><span id="pCnt" class="muted"></span></div><div id="pSync" class="sum" style="max-width:1000px;margin-bottom:8px">식사캠 명단 자동 맞춤: 확인 중…</div><div id="pTbl"><div class="empty">불러오는 중…</div></div>'+
     '<div class="hint">· 저장하면 식사GO 「대상자 명단」에 바로 적히고, 식사캠 「대상자」 탭(배달 지도·식사캠 앱 명단)도 같이 맞춰집니다. 종결하면 식사캠 명단에서 빠집니다.<br>'+
     '· 자부담여부·읍면·번호·주간 횟수는 시트 수식이 채웁니다 (기초연금이면 자부담).<br>'+
     '· 「바우처」를 「예」로 두면 「도시락 입력」에서 카드결제가 기본으로 표시됩니다. 비워 두면 지난 기록을 따릅니다.<br>'+
     '· 「제공내역」에 기록이 있는 분은 이름을 바꿀 수 없습니다 (청구 기록과 이어지는 열쇠라서). 바꿔야 하면 시트에서 직접 고쳐 주세요.</div>';
   $('pFind').oninput=renderPeople;$('pShow').onchange=renderPeople;
   $('pNew').onclick=function(){personForm(null);};
-  loadPeople();
+  loadPeople();loadSync();
+}
+/* 식사GO 명단 → 식사캠 「대상자」 자동 맞춤 (2026-12-09) */
+function loadSync(){call('명단맞춤상태',S.token).then(renderSync,function(){if($('pSync'))$('pSync').innerHTML='식사캠 명단 자동 맞춤: 서버를 새 버전으로 배포하면 쓸 수 있습니다.';});}
+function renderSync(st){
+  var el=$('pSync');if(!el||!st)return;var l=st.last,r=st.run;
+  var list=function(a,w){return a&&a.length?' · '+w+' '+a.length+'명 <small class="muted">('+esc(a.slice(0,8).join(', '))+(a.length>8?' …':'')+')</small>':'';};
+  var h='<b>식사캠 명단 자동 맞춤</b> '+(st.on?'<span class="tag ok">켜짐</span>':'<span class="tag no">꺼짐</span>')+
+    ' <span class="muted">식사GO 「대상자 명단」을 고치면 식사캠 「대상자」 탭(지도·식사캠 앱)이 바로 따라 바뀝니다. 배달담당·위치는 그대로 둡니다.</span>'+
+    ' <button id="pSyncOn">'+(st.on?'끄기':'켜기')+'</button> <button id="pSyncRun">지금 맞추기</button>';
+  if(l)h+='<br><span class="muted">마지막: '+esc(l.at||'')+' ('+esc(l.by||'')+')</span>'+list(l.added,'넣음')+list(l.fixed,'고침')+list(l.gone,'뺌')+(l.stopped?'<br><b style="color:#b3261e">'+esc(l.stopped)+'</b>':'');
+  if(r&&r.stopped)h+='<br><b style="color:#b3261e">'+esc(r.stopped)+'</b> <button id="pSyncForce">그래도 맞추기</button>';
+  if(st.err)h+='<br><small style="color:#b3261e">자동 맞춤 오류: '+esc(st.err)+'</small>';
+  el.innerHTML=h;
+  $('pSyncOn').onclick=function(){call('명단맞춤설정',S.token,!st.on).then(function(x){toast(x.on?'켰습니다. 지금 한 번 맞췄습니다.':'껐습니다.');renderSync(x);if(x.on)loadPeople();});};
+  $('pSyncRun').onclick=function(){call('명단맞춤실행',S.token).then(function(x){var q=x.run||{};toast(q.stopped?'멈췄습니다: 빠질 분이 너무 많습니다.':'맞췄습니다. 넣음 '+(q.added||[]).length+' · 고침 '+(q.fixed||[]).length+' · 뺌 '+(q.gone||[]).length);renderSync(x);loadPeople();});};
+  if($('pSyncForce'))$('pSyncForce').onclick=function(){if(!confirm('식사캠 명단에서 여러 분이 한꺼번에 빠집니다. 식사GO 명단이 맞는지 확인하셨나요?'))return;call('명단맞춤실행',S.token,true).then(function(x){toast('맞췄습니다.');renderSync(x);loadPeople();});};
 }
 function loadPeople(){call('대상자목록',S.token).then(function(r){S.pp=r;if(S.page==='people')renderPeople();});}
 function camDiff(p){return (!p.end&&!p.inCam)||(p.end&&p.inCam);}
@@ -1999,6 +2015,10 @@ var Demo=(function(){
       return {worker:x,rows:L.map(function(t,i){var j=t.eup.indexOf('조도')>=0;return {no:i+1,name:t.name,sex:i%3?'여':'남',addr:t.addr,phone:'010-0000-00'+pad(i),eup:t.eup,
         days:j?{'화':1,'목':2,'금':0}:t.days,voucher:i%5===1?1:0,nc:t.nc||0,saved:o.indexOf(t.name)>=0?1:0,sg:1};})};}).filter(function(g){return g.rows.length;})};};
   var auto={on:false,start:'',check:'',last:'',recent:[]};
+  var dsync={on:false,last:null,err:''};
+  Demo['명단맞춤상태']=function(){return JSON.parse(JSON.stringify(dsync));};
+  Demo['명단맞춤설정']=function(tk,on){dsync.on=!!on;if(on)return Demo['명단맞춤실행']();return Demo['명단맞춤상태']();};
+  Demo['명단맞춤실행']=function(){dsync.last={at:ymd(new Date())+' 11:10:00',by:'관리자',added:[],fixed:['김OO'],gone:[],total:30};var x=Demo['명단맞춤상태']();x.run=dsync.last;return x;};
   Demo['자동입력상태']=function(){return JSON.parse(JSON.stringify(auto));};
   Demo['자동입력설정']=function(tk,on){auto.on=!!on;auto.start=on?ymd(new Date()):'';return Demo['자동입력상태']();};
   Demo['자동입력실행']=function(){auto.check=ymd(new Date())+' 15:00:00';var x=Demo['자동입력상태']();x.run='새 사진 없음';return x;};
