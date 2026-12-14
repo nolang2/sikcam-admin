@@ -1684,7 +1684,14 @@ function pageStats(){
   $('tMonth').onchange=function(){var v=this.value;if(!v)return;var q=v.split('-'),l=new Date(+q[0],+q[1],0).getDate();S.st.ym=v;S.st.from=v+'-01';S.st.to=v+'-'+pad(l);$('tFrom').value=S.st.from;$('tTo').value=S.st.to;loadStats();};
   $('tFrom').onchange=function(){S.st.from=this.value;};$('tTo').onchange=function(){S.st.to=this.value;};
   $('tLoad').onclick=loadStats;
-  [].forEach.call($('tTabs').querySelectorAll('button'),function(b){b.onclick=function(){S.st.tab=b.getAttribute('data-t');S.st.who='';renderStats();};});
+  [].forEach.call($('tTabs').querySelectorAll('button'),function(b){b.onclick=function(){
+    S.st.tab=b.getAttribute('data-t');S.st.who='';
+    if(S.st.tab==='p'){ // 사진 대지: 이번 달로 맞춤 (청구용 기본 월은 지난달이라 따로 둠)
+      var n=new Date(),ym2=ymd(n).slice(0,7),l2=new Date(n.getFullYear(),n.getMonth()+1,0).getDate();
+      S.st.ym=ym2;S.st.from=ym2+'-01';S.st.to=ym2+'-'+pad(l2);S.sd=null;S.pd=null;
+      $('tMonth').value=ym2;$('tFrom').value=S.st.from;$('tTo').value=S.st.to;loadStats();return;
+    }
+    renderStats();};});
   if(S.sd&&S.sd.from===S.st.from&&S.sd.to===S.st.to)renderStats();else loadStats();
 }
 function loadStats(){
@@ -1880,7 +1887,7 @@ function pbModel(){
     var mw='',ds=want.slice().sort();
     for(var k=ds.length-1;k>=0&&!mw;k--)mw=(p.prov[ds[k]]&&p.prov[ds[k]].worker)||(pm[ds[k]]&&pm[ds[k]].worker)||'';
     var o={name:p.name,eup:p.eup,worker:mw,photos:[],missing:[],excl:[],extra:[]};
-    want.forEach(function(d){var x=pm[d];if(!x){if(d>=PB_UP_FROM)o.missing.push(d);}else if(S.pbx[x.id])o.excl.push(x);else o.photos.push(x);});
+    want.forEach(function(d){var x=pm[d];if(!x){if(d>=PB_UP_FROM&&d<=ymd(new Date()))o.missing.push(d);}else if(S.pbx[x.id])o.excl.push(x);else o.photos.push(x);});
     p.photos.forEach(function(x){if(want.indexOf(x.date)<0)o.extra.push({d:x.date,why:r.zeros[p.name+'|'+x.date]?'배달안함':p.prov[x.date]?'카드':'제공내역에 없음'});});
     out.push(o);
   });
