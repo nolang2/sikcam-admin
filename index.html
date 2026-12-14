@@ -1267,9 +1267,10 @@ function pageSign(){
     '<input type="month" id="sMonth" value="'+ym+'"> <label>기간 <input type="date" id="sFrom"></label> ~ <input type="date" id="sTo"> <button id="sFull">한 달 전체</button> <select id="sWorker">'+wOpt+'</select> '+
     '<select id="sWho"><option value="">대상자 전체</option></select> '+
     '<select id="sMode"><option value="t">제공 기록지 (1명 1장)</option><option value="w">담당자별 (대상자 × 날짜 표)</option></select> '+
-    '<button class="main" id="sPrint">🖨 출력</button></div>'+
+    ''+(admin?'<button id="sMv">배달일 바꾸기</button> ':'')+'<button class="main" id="sPrint">🖨 출력</button></div>'+
     '<div class="hint">「식사지원 서비스 제공 기록지」 양식입니다. 한 분에 한 장이고, 배달일이 미리 적혀 나옵니다. 달을 고르면 한 달 전체이고, 일부만 청구할 때는 기간을 바꾸면 그 기간의 배달일만 나옵니다. 날짜 줄은 배달일과 빈 줄을 합쳐 한 장에 16줄이고, 남는 빈 줄은 식사일이 바뀌거나 늘었을 때 날짜를 손으로 적는 칸이라 다시 출력하지 않아도 됩니다.</div>'+
-    '<div id="printArea"></div>';
+    '<div id="sMvNote" class="hint hide"></div><div id="printArea"></div>';
+  if(admin)$('sMv').onclick=function(){go('admin');document.querySelector('#main .tools [data-t="mv"]').click();};
   function full(){var m=$('sMonth').value;if(!m)return;var q=m.split('-');$('sFrom').value=m+'-01';$('sTo').value=ymd(new Date(+q[0],+q[1],0));}
   full();
   $('sMonth').onchange=$('sFull').onclick=function(){full();renderSign();};
@@ -1342,6 +1343,9 @@ function renderSign(){
     var so=$('sWho'),sv=so.value;so.innerHTML='<option value="">대상자 전체 '+names.length+'명</option>'+names.map(function(n){return '<option>'+esc(n)+'</option>';}).join('');so.value=sv;
   }
   $('sWho').classList.toggle('hide',mode==='w');
+  var mvs=moves().filter(function(m){return (m.from>=from&&m.from<=to)||(m.to>=from&&m.to<=to);}).sort(function(a,b){return a.to<b.to?-1:1;});
+  $('sMvNote').classList.toggle('hide',!mvs.length);
+  $('sMvNote').innerHTML='<b>바꾼 배달일:</b> '+mvs.map(function(m){return esc(m.from)+' ('+dayName(m.from)+') → '+esc(m.to)+' ('+dayName(m.to)+')'+(m.memo?' '+esc(m.memo):'');}).join(', ');
   $('printArea').innerHTML=html||'<div class="empty" style="background:#fff">이 기간에 배달 대상이 없습니다. 관리 → 담당 배정을 먼저 해 주세요.</div>';
   var st=document.getElementById('pgSize');if(!st){st=document.createElement('style');st.id='pgSize';document.head.appendChild(st);}
   st.textContent='@media print{@page{size:A4 '+(mode==='w'?'landscape;margin:8mm':'portrait;margin:9mm 12mm')+'}}';
@@ -2094,7 +2098,9 @@ function admMove(){
   function dTxt(id){var v=$(id).value;$(id+'D').textContent=v?dayName(v)+'요일':'';}
   $('mvFrom').onchange=function(){dTxt('mvFrom');var f=$('mvFrom').value;if(f&&['화','목','금'].indexOf(dayName(f))>=0&&!$('mvTo').value){$('mvTo').value=moveSuggest(f);dTxt('mvTo');}};
   $('mvTo').onchange=function(){dTxt('mvTo');};
-  function save(list,msg){return call('배달일저장',S.token,list).then(function(r){S.d.moves=r.moves;toast(msg);admMove();});}
+  // 저장은 목록 전체를 보내므로, 끝나기 전에 또 누르면 앞 건이 지워짐 → 저장 중에는 버튼을 잠금
+  function save(list,msg){var bs=[].slice.call($('adm').querySelectorAll('button'));bs.forEach(function(b){b.disabled=true;});
+    return call('배달일저장',S.token,list).then(function(r){S.d.moves=r.moves;toast(msg);if($('mvAdd'))admMove();},function(){bs.forEach(function(b){b.disabled=false;});});}
   $('mvAdd').onclick=function(){
     var f=$('mvFrom').value,t=$('mvTo').value,memo=$('mvMemo').value.trim();
     if(!f||!t){toast('원래 배달일과 바꾼 날을 넣어 주세요.',true);return;}
