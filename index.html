@@ -172,7 +172,7 @@ table.rec1 td.l i{display:inline-block;width:10mm}
 table.rec2 th{font-weight:500;background:#e6e6e6;height:7mm;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 table.rec2 th.dg{font-weight:700}
 table.rec2 th.dg span{display:block;text-align:right}table.rec2 th.dg span+span{text-align:left;margin-top:1.5mm}
-table.rec2 tr.dr td{height:11.2mm}
+table.rec2 tr.dr td{height:10.5mm}
 .page.rec h1 small{font-size:15px;letter-spacing:0;margin-left:8px}
 table.rec2 td.dt small{font-size:10.5px;color:#555}
 table.rec2 td.dt .bl i{display:inline-block;width:5mm}
@@ -1268,7 +1268,7 @@ function pageSign(){
     '<select id="sWho"><option value="">대상자 전체</option></select> '+
     '<select id="sMode"><option value="t">제공 기록지 (1명 1장)</option><option value="w">담당자별 (대상자 × 날짜 표)</option></select> '+
     '<button class="main" id="sPrint">🖨 출력</button></div>'+
-    '<div class="hint">「식사지원 서비스 제공 기록지」 양식입니다. 한 분에 한 장이고, 배달일이 미리 적혀 나옵니다. 달을 고르면 한 달 전체이고, 일부만 청구할 때는 기간을 바꾸면 그 기간의 배달일만 나옵니다. 날짜 줄은 한 장에 15줄이고, 남는 빈 줄은 식사일이 바뀌거나 늘었을 때 날짜를 손으로 적는 칸이라 다시 출력하지 않아도 됩니다.</div>'+
+    '<div class="hint">「식사지원 서비스 제공 기록지」 양식입니다. 한 분에 한 장이고, 배달일이 미리 적혀 나옵니다. 달을 고르면 한 달 전체이고, 일부만 청구할 때는 기간을 바꾸면 그 기간의 배달일만 나옵니다. 날짜 줄은 배달일과 빈 줄을 합쳐 한 장에 16줄이고, 남는 빈 줄은 식사일이 바뀌거나 늘었을 때 날짜를 손으로 적는 칸이라 다시 출력하지 않아도 됩니다.</div>'+
     '<div id="printArea"></div>';
   function full(){var m=$('sMonth').value;if(!m)return;var q=m.split('-');$('sFrom').value=m+'-01';$('sTo').value=ymd(new Date(+q[0],+q[1],0));}
   full();
@@ -1280,8 +1280,8 @@ function pageSign(){
   // 생년월일·보장구분(수급종류)·자부담은 식사GO 「대상자 명단」에서 (관리자만 볼 수 있음)
   if(admin)call('대상자목록',S.token).then(function(r){S.signPP={};r.people.forEach(function(p){if(p.end)return;S.signPP[p.inCam||p.name]=p;});if(S.page==='sign')renderSign();});
 }
-/* 제공 기록지: 날짜 줄은 한 장에 15줄. 배달일이 15일을 넘으면 다음 장으로 이어짐 */
-var SIGN_ROWS=15;
+/* 제공 기록지: 날짜 줄은 배달일과 빈 줄을 합쳐 한 장에 16줄. 배달일이 16일을 넘으면 다음 장으로 이어짐 */
+var SIGN_ROWS=16;
 function rangeDates(a,b){var d=parseYmd(a),r=[],x;while((x=ymd(d))<=b){if(isDeliv(x))r.push(x);d.setDate(d.getDate()+1);}return r;}
 function renderSign(){
   var from=$('sFrom').value,to=$('sTo').value,wsel=$('sWorker').value,mode=$('sMode').value,d=S.d;
