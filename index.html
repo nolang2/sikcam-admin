@@ -266,6 +266,7 @@ body.portrait-print{}
     <nav id="nav">
       <button data-p="map">배달 지도</button>
       <button data-p="status">배달 현황</button>
+      <button data-p="addr">주소 출력</button>
       <button data-p="input" class="adminOnly">도시락 입력</button>
       <button data-p="cancel">도시락 취소</button>
       <button data-p="sign">서명지 출력</button>
@@ -395,7 +396,7 @@ function moveNote(date){ // 화면에 보일 설명
 function notDelivMsg(date){var n=moveNote(date);return n||('배달 요일(화·목·금)이 아닙니다');}
 
 /* ---------- 화면 전환 ---------- */
-[].forEach.call(document.querySelectorAll('#nav button'),function(b){b.onclick=function(){if(S.page==='map'&&S.dirty===true&&!confirm('저장하지 않은 순서가 있습니다. 다른 화면으로 갈까요?'))return;go(b.getAttribute('data-p'));};});
+[].forEach.call(document.querySelectorAll('#nav button'),function(b){b.onclick=function(){if(S.page==='map'&&S.dirty===true&&!confirm('저장하지 않은 순서가 있습니다. 다른 화면으로 갈까요?'))return;S.aunsaved=false;go(b.getAttribute('data-p'));};});
 function go(p){
   S.page=p;
   [].forEach.call(document.querySelectorAll('#nav button'),function(b){b.classList.toggle('on',b.getAttribute('data-p')===p);});
@@ -403,7 +404,7 @@ function go(p){
   var m=$('main');m.className=(p==='map'||p==='status')?'mapMain':'';
   if(S.map){try{S.map.remove();}catch(e){}S.map=null;}
   $('side').classList.toggle('hide',p!=='map'&&p!=='status');
-  if(p==='map')pageMap();else if(p==='status')pageStatus();else if(p==='cancel')pageCancel();else if(p==='input')pageInput();else if(p==='stats')pageStats();else if(p==='sign')pageSign();else if(p==='people')pagePeople();else if(p==='admin')pageAdmin();
+  if(p==='map')pageMap();else if(p==='status')pageStatus();else if(p==='cancel')pageCancel();else if(p==='input')pageInput();else if(p==='stats')pageStats();else if(p==='sign')pageSign();else if(p==='people')pagePeople();else if(p==='addr')pageAddr();else if(p==='admin')pageAdmin();
 }
 
 /* =========================================================
@@ -532,7 +533,7 @@ function pageMap(){
     '<div class="btns">'+
       '<button id="bRec">순서 추천</button><button class="main" id="bSave">순서 저장</button>'+
       '<button class="main full" id="bNav">🧭 휴대폰 네비로 경로 열기</button>'+
-      '<button class="full" id="bAddr">🖨 식사GO 배달 주소 출력</button>'+
+      '<button class="full" id="bAddr">🖨 식사GO 배달 주소 출력 (주소 출력 화면)</button>'+
     '</div><div class="muted hide" id="allHint" style="margin-top:6px">담당자를 고르면 그 사람의 순서를 바꾸고 저장할 수 있습니다.</div>';
   $('main').innerHTML='<div id="map"></div><div class="ferry hide" id="ferry"></div><div class="mapNote hide" id="mapNote"></div>'+
     '<div class="legend" id="legend"><div><i style="background:#d08a1e"></i>출발지</div><div><i style="background:var(--teal)"></i>배달 순서</div><div><i style="background:#16467a"></i>진도항(조도 배 싣기)</div><div><i style="background:var(--sea)"></i>조도 배달지</div><div><i style="background:#c9c9c9"></i>취소</div><div><i style="background:#9aa7b1"></i>다른 담당자</div></div>';
@@ -797,11 +798,19 @@ function openNav(){
     (S.dirty?'<div class="hint">순서를 바꾼 뒤 아직 저장하지 않았습니다. 화면에 보이는 순서로 엽니다.</div>':'')+h+
     '<div class="muted" style="margin-top:10px;font-size:12px">네이버 지도 앱이 설치된 휴대폰에서 열립니다. 첫 구간은 지금 내 위치에서 출발합니다. 네이버 지도는 경유지를 5곳까지만 받아서 6곳씩 나눴습니다.</div>');
 }
-/* ---------- 식사GO 배달 주소 출력: 배달 지도에서 고른 날짜의 배달지만, 지도 순서대로 ---------- */
+/* =========================================================
+   주소 출력 (2026-12-14): 「요일별 식사GO 대상자 현황」 엑셀 양식
+   - 배달인력(전체/한 사람) · 기준 날짜 · 보기(담당 대상자 전체 요일별 / 그날 배달할 곳만)
+   - 칸: 구분(순번)·성명·성별·주소·연락처·화·목·금·카드 결제 금액, 아래 총계(도시락)·뉴케어
+   - 화·목·금: 받을 개수(1·2), 뉴케어는 「뉴」, 그 주 그 요일 취소면 X
+   - 인쇄(A4 세로, 한 사람당 한 장)와 엑셀 받기(한 사람당 시트 하나)
+   ========================================================= */
 var ADDR_CSS='table.addr{width:100%;border-collapse:collapse;font-size:12px}table.addr th,table.addr td{border:1px solid #000;padding:4px 3px;text-align:center}'+
-  'table.addr th{background:#eef2f5}table.addr th.on{background:#a9bccb}table.addr td.l{text-align:left}table.addr tr{page-break-inside:avoid}table.addr small{font-size:10px}table.addr .nc{display:inline-block;border:1px solid #000;font-size:10px;line-height:1.3;padding:0 3px;margin-left:3px;font-weight:700}'+
-  'table.addr tr.cx td{background:#e4e4e4;-webkit-print-color-adjust:exact;print-color-adjust:exact;color:#333}table.addr tr.cx td.x{font-size:16px;font-weight:700;color:#000}table.addr tr.cx s{text-decoration-thickness:2px}table.addr tr.cx .cxl{font-size:10px;font-weight:700}'+
-  'table.addr td.x{font-weight:700;font-size:14px}table.addr tr.tot td{background:#eef2f5;font-weight:700;-webkit-print-color-adjust:exact;print-color-adjust:exact}table.addr tr.tot td.on{background:#a9bccb}table.addr th.on{-webkit-print-color-adjust:exact;print-color-adjust:exact}';
+  'table.addr th{background:#eef2f5}table.addr th.on{background:#a9bccb}table.addr td.l{text-align:left;white-space:pre-line}table.addr tr{page-break-inside:avoid}table.addr small{font-size:10px}'+
+  'table.addr tr.cx td{background:#e4e4e4;-webkit-print-color-adjust:exact;print-color-adjust:exact;color:#333}table.addr tr.cx s{text-decoration-thickness:2px}table.addr .cxl{font-size:10px;font-weight:700}'+
+  'table.addr td.x{font-weight:700;font-size:14px}table.addr td.nc{font-weight:700}table.addr tr.tot td{background:#eef2f5;font-weight:700;-webkit-print-color-adjust:exact;print-color-adjust:exact}table.addr tr.tot td.on{background:#a9bccb}table.addr th.on{-webkit-print-color-adjust:exact;print-color-adjust:exact}'+
+  'table.addr td.ph{white-space:pre-line;font-size:11px}';
+var DN3=['화','목','금'];
 /* 도시락 취소된 분도 출력물에는 코스 자리에 넣음 (매일 같은 길을 도는 배달인력이 습관처럼 들르지 않게). 지도 화면은 그대로 */
 function withCancelled(stops,cx,ord){
   var list=stops.slice(),maxIn=-1;ord=ord||[];
@@ -828,33 +837,18 @@ function jodoCx(date){ // 그날 배에 안 싣는 조도 분 (전부 취소)
   src.forEach(function(t){var due=dueCount(t,date);if(due&&cancelCount(date,t.name,due)>=due)r.push(t);});
   return r;
 }
-function addrGroups(r){ // 서버 명단(성별·연락처·바우처)에 그날 배달지를 순서대로 맞춤. 취소된 분도 넣고 표시
-  var by={};r.groups.forEach(function(g){g.rows.forEach(function(x){by[x.name]=x;});});
-  var src=S.worker==='*'?groupsFor(S.date).filter(function(g){return g.w;}).map(function(g){return {w:g.w,stops:g.stops,cx:g.cx};}):[{w:S.worker,stops:S.stops,cx:S.cx||[]}];
-  return src.filter(function(g){return g.stops.length||g.cx.length;}).map(function(g){
-    var meals=0,nc=0,no=0,full=withCancelled(g.stops,g.cx,S.d.orders[g.w]),rows=full.map(function(s){
-      if(s.kind==='sea'){var k=kindSum(s.list);meals+=k.d;nc+=k.n;return {no:++no,sea:1,name:s.name,count:s.count,list:s.list,cxj:jodoCx(S.date)};}
-      var t=s.o.t,x=by[t.name]||{name:t.name,sex:'',addr:t.addr,phone:'',days:t.days,voucher:0,nc:t.nc};
-      if(s.kind==='cx')return Object.assign({},x,{no:0,cx:1,o:s.o});
-      if(t.nc)nc+=s.o.left;else meals+=s.o.left;
-      return Object.assign({},x,{no:++no,o:s.o});
-    });
-    return {worker:g.w,rows:rows,stops:no,meals:meals,nc:nc,cx:g.cx};
-  });
-}
 function weekDate(date,dn){ // date가 있는 주(월~일)의 그 요일 날짜
   var d=parseYmd(date),off=(d.getDay()+6)%7,k={'월':0,'화':1,'수':2,'목':3,'금':4,'토':5,'일':6}[dn];
   d.setDate(d.getDate()-off+k);return ymd(d);
 }
-function dnDate(dn,ed){ // 이 출력의 그 요일 칸이 가리키는 배달일 (옮긴 배달일 반영)
-  if(ed.indexOf(dn)>=0)return S.date;
-  var d=weekDate(S.date,dn),mv=moves().filter(function(m){return m.from===d;})[0];return mv?mv.to:d;
+function dnDate(dn,ed,date){ // 그 요일 칸이 가리키는 배달일 (옮긴 배달일 반영)
+  if(ed.indexOf(dn)>=0)return date;
+  var d=weekDate(date,dn),mv=moves().filter(function(m){return m.from===d;})[0];return mv?mv.to:d;
 }
-function dayLeft(name,v,dn,ed){v=+v||0;return v?Math.max(0,v-cancelCount(dnDate(dn,ed),name,v)):0;} // 그 요일 받을 개수 v 중 취소 빼고 남은 것
-function dayCell(v,left){v=+v||0;if(!v)return '';if(!left)return 'X';if(left<v)return left+'개';return v>1?v+'개':'○';}
-function jodoDay(dn,ed){ // 그 요일 배에 싣는 조도분 {d: 도시락, n: 뉴케어}
+function dayLeft(name,v,dn,ed,date){v=+v||0;return v?Math.max(0,v-cancelCount(dnDate(dn,ed,date),name,v)):0;} // 그 요일 받을 개수 v 중 취소 빼고 남은 것
+function jodoDay(dn,ed,date){ // 그 요일 배에 싣는 조도분 {d: 도시락, n: 뉴케어}
   var v=dn==='화'?+(S.d.cfg['조도화개수']||1):dn==='목'?+(S.d.cfg['조도목개수']||2):0,r={d:0,n:0};if(!v)return r;
-  (S.d.jodoLoad||S.d.targets.filter(isJodo)).forEach(function(t){var l=dayLeft(t.name,v,dn,ed);if(t.nc)r.n+=l;else r.d+=l;});
+  (S.d.jodoLoad||S.d.targets.filter(isJodo)).forEach(function(t){var l=dayLeft(t.name,v,dn,ed,date);if(t.nc)r.n+=l;else r.d+=l;});
   return r;
 }
 /* 배달인력의 주된 배달 지역: 설정 「배달지역」 = "이름:지역, 이름:지역" */
@@ -863,63 +857,153 @@ function areaOf(w){
   return m[w]||'';
 }
 function wArea(w){var a=areaOf(w);return esc(w)+(a?' ('+esc(a)+')':'');}
-function cxWhen(name){ // 그날 걸린 취소 기간 (사유는 안 적음)
-  var fr=moves().filter(function(m){return m.to===S.date;}).map(function(m){return m.from;});
-  var c=S.d.cancels.filter(function(c){return c.name===name&&cxHits(c,S.date,fr);})[0];
+function cxWhen(name,date){ // 그날 걸린 취소 기간 (사유는 안 적음)
+  var fr=moves().filter(function(m){return m.to===date;}).map(function(m){return m.from;});
+  var c=S.d.cancels.filter(function(c){return c.name===name&&cxHits(c,date,fr);})[0];
   if(!c)return '';var e=cxEnd(c);
   return c.end==='계속'?c.date.slice(5)+'부터 계속':e===c.date?c.date.slice(5)+' 하루':c.date.slice(5)+'~'+e.slice(5);
 }
-function addrHtml(gs,preview){
-  var dt=function(v){v=+v||0;return v?(v>1?v+'개':'○'):'';},ed=effDays(S.date),mvn=moveNote(S.date);
-  var th=function(dn){return '<th style="width:6%"'+(ed.indexOf(dn)>=0?' class="on"':'')+'>'+dn+'</th>';};
-  var DN=['화','목','금'];
-  return gs.map(function(g){
-    var ncx=g.rows.filter(function(x){return x.cx;}).length,tot={d:[0,0,0],n:[0,0,0]};
-    var cells=function(x){ // 화·목·금 칸 + 합계
-      return DN.map(function(dn,k){
-        var v=+(x.days&&x.days[dn])||0,l=x.cx&&ed.indexOf(dn)>=0?0:dayLeft(x.name,v,dn,ed);
-        if(x.nc||x.o&&x.o.t.nc)tot.n[k]+=l;else tot.d[k]+=l;
-        var c=dayCell(v,l);return '<td'+(c==='X'?' class="x"':'')+'>'+c+'</td>';
-      }).join('');
-    };
-    var body=g.rows.map(function(x){
-        if(x.sea)return '<tr><td>'+x.no+'</td><td colspan="4" class="l"><b>🚢 '+esc(x.name)+' 배에 싣기</b> · 조도 '+kindTxt(kindSum(x.list))+' ('+x.list.map(function(o){return esc(o.t.name)+(o.t.nc?'(뉴)':'')+(o.left>1?' '+o.left+'개':'');}).join(', ')+')'+
-          (x.cxj&&x.cxj.length?'<br><small>취소라 안 실음: '+x.cxj.map(function(t){return esc(t.name);}).join(', ')+'</small>':'')+'</td>'+
-          DN.map(function(dn,k){var j=jodoDay(dn,ed);tot.d[k]+=j.d;tot.n[k]+=j.n;return '<td>'+(j.d?j.d+'개':'')+(j.n?(j.d?'<br>':'')+'<small>뉴 '+j.n+'</small>':'')+'</td>';}).join('')+'<td></td></tr>';
-        if(x.cx){var cw=cxWhen(x.name);return '<tr class="cx"><td><span class="cxl">취소</span></td><td><b><s>'+esc(x.name)+'</s></b><br><span class="cxl">도시락 취소'+(cw?'<br>'+esc(cw):'')+'</span></td><td>'+esc(x.sex)+'</td><td class="l">'+esc(x.addr)+'</td><td>'+esc(x.phone)+'</td>'+
-          cells(x)+'<td>'+(x.voucher?'○':'')+'</td></tr>';}
-        return '<tr><td>'+x.no+'</td><td><b>'+esc(x.name)+'</b>'+(x.nc||x.o&&x.o.t.nc?'<span class="nc">뉴</span>':'')+(x.o&&x.o.cx?'<br><small>'+x.o.left+'개 (취소 '+x.o.cx+')</small>':'')+'</td><td>'+esc(x.sex)+'</td><td class="l">'+esc(x.addr)+'</td><td>'+esc(x.phone)+'</td>'+
-          cells(x)+'<td>'+(x.voucher?'○':'')+'</td></tr>';}).join('');
-    var totRow=function(lab,a){return '<tr class="tot"><td colspan="5">'+lab+'</td>'+a.map(function(v,k){return '<td'+(ed.indexOf(DN[k])>=0?' class="on"':'')+'>'+v+'</td>';}).join('')+'<td></td></tr>';};
-    return '<div class="pg"><h2>식사GO 배달 주소 · '+esc(S.date)+' ('+dayName(S.date)+') · '+wArea(g.worker)+' <small>('+g.stops+'곳 · 도시락 '+g.meals+'개'+(g.nc?' · 뉴케어 '+g.nc+'개':'')+(ncx?' · <b>취소 '+ncx+'명</b>':'')+')</small></h2>'+
-      '<div class="sub">배송 순서대로'+(S.worker!=='*'&&S.dirty?' · 화면에 보이는 순서 (아직 「순서 저장」 안 함)':'')+(mvn?' · '+esc(mvn):'')+(ncx?' · <b>회색 줄(X)은 도시락 취소 — 가지 마세요</b>':'')+'</div>'+
-      '<table class="addr"><thead><tr><th style="width:6%">순번</th><th style="width:12%">이름</th><th style="width:6%">성별</th><th>주소</th><th style="width:15%">연락처</th>'+
-      th('화')+th('목')+th('금')+'<th style="width:8%">바우처</th></tr></thead><tbody>'+body+totRow('도시락 개수',tot.d)+totRow('뉴케어 개수',tot.n)+'</tbody></table>'+
-      '<div class="foot">출력일 '+ymd(new Date())+' · 화·목·금: 식사GO 명단의 배달 요일(조도 목요일은 금요일분까지 2개), 진한 칸이 이 날 · X: 도시락 취소(이번 주 그 요일 취소) · 개수: 화·목·금 칸 합계(취소 뺌, 배 싣기 포함) · 바우처: 카드 결제 · 뉴: 뉴케어(음료)</div></div>';}).join('');
+/* 화·목·금 칸 하나: {t: 글자, x: 취소, nc: 뉴케어, d: 도시락 수, n: 뉴케어 수} */
+function addrCell(v,l,nc){v=+v||0;if(!v)return {t:'',d:0,n:0};if(!l)return {t:'X',x:1,d:0,n:0};return nc?{t:'뉴'+(l>1?' '+l:''),nc:1,d:0,n:l}:{t:String(l),num:l,d:l,n:0};}
+/* 출력·엑셀 공용 자료. mode 'all' = 담당 대상자 전체(요일별), 'day' = 그날 배달할 곳만(지도 순서, 취소된 분은 회색 줄) */
+function addrModel(r,date,w,mode,cur){
+  var ed=effDays(date),by={};r.groups.forEach(function(g){g.rows.forEach(function(x){by[x.name]=x;});});
+  var cellsOf=function(x,nc,allX){return DN3.map(function(dn){var v=+(x.days&&x.days[dn])||0;return addrCell(v,allX&&ed.indexOf(dn)>=0?0:dayLeft(x.name,v,dn,ed,date),nc);});};
+  var out=[];
+  if(mode==='all'){
+    r.groups.forEach(function(g){
+      var rows=g.rows.map(function(x,i){var c=cellsOf(x,x.nc),ac=c.every(function(q){return !q.t||q.x;})&&c.some(function(q){return q.x;});
+        return {no:i+1,name:x.name,sex:x.sex,addr:x.addr,phone:x.phone,voucher:x.voucher,nc:x.nc,cells:c,cx:ac?1:0,cxw:ac?cxWhen(x.name,date):''};});
+      out.push({worker:g.worker,rows:rows});
+    });
+  }else{
+    var src=w==='*'?groupsFor(date).filter(function(g){return g.w;}).map(function(g){return {w:g.w,stops:g.stops,cx:g.cx};}):[cur||(function(){var q=stopsFor(date,w);return {w:w,stops:q.stops,cx:q.cx};})()];
+    src.filter(function(g){return g.stops.length||g.cx.length;}).forEach(function(g){
+      var no=0,rows=withCancelled(g.stops,g.cx,S.d.orders[g.w]).map(function(s){
+        if(s.kind==='sea')return {no:++no,sea:1,name:s.name,list:s.list,cxj:jodoCx(date),cells:DN3.map(function(dn){var j=jodoDay(dn,ed,date);return {t:(j.d?String(j.d):'')+(j.n?(j.d?' · ':'')+'뉴 '+j.n:''),d:j.d,n:j.n,num:j.d};})};
+        var t=s.o.t,x=by[t.name]||{name:t.name,sex:'',addr:t.addr,phone:'',days:t.days,voucher:0,nc:t.nc},nc=x.nc||t.nc;
+        if(s.kind==='cx')return {no:0,cx:1,cxw:cxWhen(t.name,date),name:x.name,sex:x.sex,addr:x.addr,phone:x.phone,voucher:x.voucher,nc:nc,cells:cellsOf(x,nc,true)};
+        return {no:++no,name:x.name,sex:x.sex,addr:x.addr,phone:x.phone,voucher:x.voucher,nc:nc,cells:cellsOf(x,nc),part:s.o.cx?s.o.left+'개 (취소 '+s.o.cx+')':''};
+      });
+      out.push({worker:g.w,rows:rows});
+    });
+  }
+  out.forEach(function(g){g.tot={d:[0,0,0],n:[0,0,0]};g.rows.forEach(function(x){x.cells.forEach(function(c,k){g.tot.d[k]+=c.d||0;g.tot.n[k]+=c.n||0;});});
+    g.stops=g.rows.filter(function(x){return !x.cx;}).length;g.ncx=g.rows.filter(function(x){return x.cx;}).length;});
+  return {date:date,mode:mode,ed:ed,groups:out.filter(function(g){return g.rows.length;})};
 }
+var ADDR_TITLE='통합돌봄 식사GO지원 사업대상자';
+function addrHtml(M,unsaved){
+  var ed=M.ed,mvn=moveNote(M.date);
+  var th=function(dn){return '<th style="width:6%"'+(M.mode==='day'&&ed.indexOf(dn)>=0?' class="on"':'')+'>'+dn+'</th>';};
+  var on=function(k){return M.mode==='day'&&ed.indexOf(DN3[k])>=0?' class="on"':'';};
+  return M.groups.map(function(g){
+    var body=g.rows.map(function(x){
+      var cells=x.cells.map(function(c){return '<td'+(c.x?' class="x"':c.nc?' class="nc"':'')+'>'+esc(c.t)+'</td>';}).join('');
+      if(x.sea)return '<tr><td>'+x.no+'</td><td colspan="4" class="l"><b>🚢 '+esc(x.name)+' 배에 싣기</b> · 조도 ('+x.list.map(function(o){return esc(o.t.name)+(o.t.nc?'(뉴)':'')+(o.left>1?' '+o.left+'개':'');}).join(', ')+')'+
+        (x.cxj&&x.cxj.length?'\n<small>취소라 안 실음: '+x.cxj.map(function(t){return esc(t.name);}).join(', ')+'</small>':'')+'</td>'+cells+'<td></td></tr>';
+      if(x.cx)return '<tr class="cx"><td><span class="cxl">취소</span></td><td><b><s>'+esc(x.name)+'</s></b><br><span class="cxl">도시락 취소'+(x.cxw?'<br>'+esc(x.cxw):'')+'</span></td><td>'+esc(x.sex)+'</td><td class="l">'+esc(x.addr)+'</td><td class="ph">'+esc(x.phone)+'</td>'+cells+'<td>'+(x.voucher?'<small>바우처</small>':'')+'</td></tr>';
+      return '<tr><td>'+x.no+'</td><td><b>'+esc(x.name)+'</b>'+(x.part?'<br><small>'+esc(x.part)+'</small>':'')+'</td><td>'+esc(x.sex)+'</td><td class="l">'+esc(x.addr)+'</td><td class="ph">'+esc(x.phone)+'</td>'+cells+'<td>'+(x.voucher?'<small>바우처</small>':'')+'</td></tr>';}).join('');
+    var totRow=function(lab,a){return '<tr class="tot"><td colspan="5">'+lab+'</td>'+a.map(function(v,k){return '<td'+on(k)+'>'+v+'</td>';}).join('')+'<td></td></tr>';};
+    var sub=M.mode==='day'?esc(M.date)+' ('+dayName(M.date)+') 배달할 곳 · 배송 순서대로'+(unsaved?' · 화면에 보이는 순서 (아직 「순서 저장」 안 함)':'')+(mvn?' · '+esc(mvn):'')+(g.ncx?' · <b>회색 줄은 도시락 취소 — 가지 마세요</b>':'')
+      :'담당 대상자 전체 · 배송 순서대로 · X = '+esc(weekDate(M.date,'월').slice(5))+'~'+esc(weekDate(M.date,'일').slice(5))+' 주 도시락 취소';
+    return '<div class="pg"><h2>'+ADDR_TITLE+' · '+wArea(g.worker)+' <small>('+g.stops+'명'+(g.ncx?' · 취소 '+g.ncx+'명':'')+')</small></h2>'+
+      '<div class="sub">'+sub+'</div>'+
+      '<table class="addr"><thead><tr><th style="width:6%">구분</th><th style="width:12%">성명</th><th style="width:6%">성별</th><th>주소</th><th style="width:16%">연락처</th>'+
+      th('화')+th('목')+th('금')+'<th style="width:11%">카드 결제 금액</th></tr></thead><tbody>'+body+totRow('총계 (도시락)',g.tot.d)+totRow('뉴케어',g.tot.n)+'</tbody></table>'+
+      '<div class="foot">출력일 '+ymd(new Date())+' · 화·목·금: 받을 개수(조도 목요일은 금요일분까지 2개) · 뉴: 뉴케어(음료) · X: 도시락 취소 · 카드 결제 금액: 바우처 카드 결제 분은 받은 금액을 적어 주세요</div></div>';}).join('');
+}
+function addrPrint(M,unsaved){
+  var html=addrHtml(M,unsaved),pw=window.open('','_blank');
+  if(!pw){toast('팝업이 막혀 있습니다. 이 사이트의 팝업을 허용해 주세요.',true);return;}
+  pw.document.write('<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>식사GO 배달 주소 '+esc(M.date)+'</title>'+
+    '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@500;700&display=swap">'+
+    '<style>@page{size:A4 portrait;margin:10mm}body{font-family:"Noto Sans KR",sans-serif;font-weight:500;margin:0;color:#000}'+
+    'h2{font-size:17px;font-weight:700;margin:0 0 3px}h2 small{font-size:13px;font-weight:500}.sub{font-size:11px;color:#444;margin-bottom:6px}'+
+    '.pg{page-break-after:always}.pg:last-child{page-break-after:auto}.foot{font-size:10px;color:#555;margin-top:4px}'+ADDR_CSS+'</style></head><body>'+html+'</body></html>');
+  pw.document.close();
+  var go=function(){try{pw.focus();pw.print();}catch(e){}};
+  if(pw.document.fonts&&pw.document.fonts.ready)pw.document.fonts.ready.then(function(){setTimeout(go,200);});else setTimeout(go,600);
+}
+/* 엑셀: 한 사람당 시트 하나 (시트 이름 = 주된 배달 지역, 없으면 이름). 1행 제목(병합), 2행 머리글, 끝에 총계 */
+function addrXlsx(M){
+  loadXlsx().then(function(X){
+    var wb=X.utils.book_new(),used={};
+    M.groups.forEach(function(g){
+      var aoa=[[ADDR_TITLE+' · '+g.worker+(areaOf(g.worker)?' ('+areaOf(g.worker)+')':'')+' · '+(M.mode==='day'?M.date+' ('+dayName(M.date)+') 배달할 곳':M.date+' 주 기준')],['구분','성명','성별','주소','연락처','화','목','금','카드 결제 금액']];
+      g.rows.forEach(function(x){
+        var cv=x.cells.map(function(c){return c.num!=null&&!c.nc&&!x.sea?c.num:c.t;});
+        if(x.sea)aoa.push([x.no,x.name+' 배에 싣기','','조도 '+x.list.map(function(o){return o.t.name+(o.t.nc?'(뉴)':'')+(o.left>1?' '+o.left+'개':'');}).join(', '),''].concat(x.cells.map(function(c){return c.n?c.t:(c.d||'');})).concat(['']));
+        else aoa.push([x.cx?'취소':x.no,x.name+(x.cx?' (도시락 취소'+(x.cxw?' '+x.cxw:'')+')':''),x.sex,x.addr,x.phone].concat(cv).concat([x.voucher?'바우처':'']));
+      });
+      var n=aoa.length;aoa.push(['총계 (도시락)','','','',''].concat(g.tot.d).concat(['']));aoa.push(['뉴케어','','','',''].concat(g.tot.n).concat(['']));
+      var ws=X.utils.aoa_to_sheet(aoa);
+      ['F','G','H'].forEach(function(c,k){ws[c+(n+1)]={t:'n',v:g.tot.d[k],f:'SUM('+c+'3:'+c+n+')'};});
+      ws['!merges']=[{s:{r:0,c:0},e:{r:0,c:8}},{s:{r:n,c:0},e:{r:n,c:4}},{s:{r:n+1,c:0},e:{r:n+1,c:4}}];
+      ws['!cols']=[{wch:6},{wch:12},{wch:5},{wch:34},{wch:22},{wch:6},{wch:6},{wch:6},{wch:14}];
+      var nm=(areaOf(g.worker)||g.worker||'담당 없음').replace(/[\\\/\?\*\[\]:]/g,'').slice(0,28)||'시트';if(used[nm])nm=(nm+' '+g.worker).slice(0,31);used[nm]=1;
+      X.utils.book_append_sheet(wb,ws,nm);
+    });
+    var who=M.groups.length===1?M.groups[0].worker:'전체';
+    xlsxSave(X,wb,'요일별_식사GO_대상자_현황_'+who+'_'+M.date+'.xlsx');
+  },function(e){toast(e.message,true);});
+}
+function xlsxSave(X,wb,fn){
+  var buf=X.write(wb,{bookType:'xlsx',type:'array'}),u=URL.createObjectURL(new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})),a=document.createElement('a');
+  a.href=u;a.download=fn;document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(u);a.remove();},1000);
+}
+/* 표 하나를 엑셀로 (배달 현황·대상자 관리) */
+function aoaXlsx(name,aoa,cols,fn){
+  loadXlsx().then(function(X){var ws=X.utils.aoa_to_sheet(aoa),wb=X.utils.book_new();if(cols)ws['!cols']=cols.map(function(w){return {wch:w};});X.utils.book_append_sheet(wb,ws,name.slice(0,31));xlsxSave(X,wb,fn);},function(e){toast(e.message,true);});
+}
+/* ---------- 「주소 출력」 화면 ---------- */
+function pageAddr(){
+  var d=S.d,admin=S.me.role==='관리자';
+  if(!S.adate)S.adate=S.date;if(!S.aworker)S.aworker='*';if(!S.amode)S.amode='all';
+  if(!admin)S.aworker=S.me.name;
+  var wOpt=(admin?'<option value="*">전체</option>':'')+d.workers.filter(function(w){return admin||w===S.me.name;}).map(function(w){return '<option value="'+esc(w)+'">'+wArea(w)+'</option>';}).join('');
+  $('main').innerHTML='<div class="ttl"><h3>주소 출력</h3><span class="muted">요일별 식사GO 대상자 현황</span><span class="sp"></span>'+
+    '<button id="aXlsx">📥 엑셀 받기</button> <button class="main" id="aPrint">🖨 인쇄</button></div>'+
+    '<div class="tools"><label>배달인력 <select id="aWorker">'+wOpt+'</select></label> '+
+    '<label>기준 날짜 <input type="date" id="aDate" value="'+esc(S.adate)+'"></label> '+
+    '<span class="seg"><button id="aAll">담당 대상자 전체</button><button id="aDay">그날 배달할 곳만</button></span>'+
+    '<span class="sp"></span><span id="aCnt" class="muted"></span></div>'+
+    '<div id="aBody" class="addrPrev" style="max-width:1000px"><div class="empty">불러오는 중…</div></div>';
+  $('aWorker').value=S.aworker;
+  $('aWorker').onchange=function(){S.aworker=this.value;loadAddr();};
+  $('aDate').onchange=function(){S.adate=this.value;renderAddr();};
+  $('aAll').onclick=function(){S.amode='all';renderAddr();};
+  $('aDay').onclick=function(){S.amode='day';renderAddr();};
+  $('aPrint').onclick=function(){var M=addrNow();if(M)addrPrint(M,S.aunsaved);};
+  $('aXlsx').onclick=function(){var M=addrNow();if(M)addrXlsx(M);};
+  loadAddr();
+}
+function loadAddr(){
+  var w=S.aworker;S.addrR=null;if($('aBody'))$('aBody').innerHTML='<div class="empty">불러오는 중…</div>';
+  call('배달주소록',S.token,w).then(function(r){if(S.page!=='addr'||S.aworker!==w)return;S.addrR=r;renderAddr();});
+}
+function addrNow(){
+  var r=S.addrR;if(!r){toast('아직 불러오는 중입니다.',true);return null;}
+  if(S.amode==='day'&&!isDeliv(S.adate)){toast(S.adate+' ('+dayName(S.adate)+'): '+notDelivMsg(S.adate)+'.',true);return null;}
+  var cur=S.aunsaved&&S.aworker===S.worker&&S.adate===S.date&&S.worker!=='*'?{w:S.worker,stops:S.stops,cx:S.cx||[]}:null;
+  var M=addrModel(r,S.adate,S.aworker,S.amode,cur);
+  if(!M.groups.length){toast(S.amode==='day'?S.adate+' ('+dayName(S.adate)+')에 배달할 곳이 없습니다.':'담당 대상자가 없습니다. 관리 → 담당 배정을 먼저 해 주세요.',true);return null;}
+  return M;
+}
+function renderAddr(){
+  if(!$('aBody'))return;
+  $('aAll').classList.toggle('on',S.amode==='all');$('aDay').classList.toggle('on',S.amode==='day');
+  if(!S.addrR)return;
+  if(S.amode==='day'&&!isDeliv(S.adate)){$('aBody').innerHTML='<div class="empty">'+esc(S.adate)+' ('+dayName(S.adate)+'): '+esc(notDelivMsg(S.adate))+'. 날짜를 바꿔 주세요.</div>';$('aCnt').textContent='';return;}
+  var M=addrModel(S.addrR,S.adate,S.aworker,S.amode,S.aunsaved&&S.aworker===S.worker&&S.adate===S.date&&S.worker!=='*'?{w:S.worker,stops:S.stops,cx:S.cx||[]}:null);
+  var n=0,d=0,nc=0;M.groups.forEach(function(g){n+=g.stops;var k=S.amode==='day'?M.ed.map(function(dn){return DN3.indexOf(dn);}).filter(function(i){return i>=0;}):[];k.forEach(function(i){d+=g.tot.d[i];nc+=g.tot.n[i];});});
+  $('aCnt').textContent=M.groups.length+'명분 · '+n+'곳'+(S.amode==='day'?' · 도시락 '+d+'개'+(nc?' · 뉴케어 '+nc+'개':''):'');
+  $('aBody').innerHTML=M.groups.length?addrHtml(M,S.aunsaved):'<div class="empty">'+(S.amode==='day'?'이 날 배달할 곳이 없습니다.':'담당 대상자가 없습니다.')+'</div>';
+}
+/* 배달 지도의 「식사GO 배달 주소 출력」 → 주소 출력 화면으로 (지도에서 고른 날짜·담당자, 그날 배달할 곳) */
 function addrList(){
-  var w=S.me.role==='관리자'?S.worker:S.me.name;
-  if(!isDeliv(S.date)){toast(S.date+' ('+dayName(S.date)+'): '+notDelivMsg(S.date)+'.',true);return;}
-  call('배달주소록',S.token,w).then(function(r){
-    var gs=addrGroups(r);
-    if(!gs.length){toast(S.date+' ('+dayName(S.date)+')에 배달할 곳이 없습니다.'+(w==='*'?' 담당이 정해진 분이 없으면 관리 → 담당 배정을 먼저 해 주세요.':''),true);return;}
-    var html=addrHtml(gs);
-    var m=modal('식사GO 배달 주소 · '+esc(S.date)+' ('+dayName(S.date)+') · '+(w==='*'?'전체 담당자 ('+gs.length+'명분, 한 사람당 한 장)':wArea(w)),'<div class="addrPrev">'+addrHtml(gs,true)+'</div>','<button data-c>닫기</button> <button class="main" id="adPrint">🖨 출력</button>');
-    m.querySelector('.win').classList.add('wide');
-    m.querySelector('[data-c]').onclick=function(){m.remove();};
-    $('adPrint').onclick=function(){
-      var pw=window.open('','_blank');
-      if(!pw){toast('팝업이 막혀 있습니다. 이 사이트의 팝업을 허용해 주세요.',true);return;}
-      pw.document.write('<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>식사GO 배달 주소 '+esc(S.date)+'</title>'+
-        '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@500;700&display=swap">'+
-        '<style>@page{size:A4 portrait;margin:10mm}body{font-family:"Noto Sans KR",sans-serif;font-weight:500;margin:0;color:#000}'+
-        'h2{font-size:17px;font-weight:700;margin:0 0 3px}h2 small{font-size:13px;font-weight:500}.sub{font-size:11px;color:#444;margin-bottom:6px}'+
-        '.pg{page-break-after:always}.pg:last-child{page-break-after:auto}.foot{font-size:10px;color:#555;margin-top:4px}'+ADDR_CSS+'</style></head><body>'+html+'</body></html>');
-      pw.document.close();
-      var go=function(){try{pw.focus();pw.print();}catch(e){}};
-      if(pw.document.fonts&&pw.document.fonts.ready)pw.document.fonts.ready.then(function(){setTimeout(go,200);});else setTimeout(go,600);
-    };
-  });
+  S.adate=S.date;S.aworker=S.me.role==='관리자'?S.worker:S.me.name;S.amode='day';S.aunsaved=S.dirty===true;
+  go('addr');
 }
 function modal(title,body,foot){
   var m=document.createElement('div');m.className='modal';
@@ -942,13 +1026,13 @@ function pageStatus(){
     (admin?'<label>배달 담당자</label><select id="sWorker">'+wOpt+'</select>':'')+
     '<div class="sum" id="sSum">불러오는 중…</div>'+
     '<ol class="stops ro" id="sList"></ol>'+
-    '<div class="btns"><button class="main full" id="sReload">↻ 새로 불러오기</button></div>'+
+    '<div class="btns"><button class="main full" id="sReload">↻ 새로 불러오기</button><button class="full" id="sXlsx">📥 엑셀 받기</button></div>'+
     '<div class="muted" style="font-size:11.5px;margin-top:6px">식사캠 앱으로 사진을 찍은 기록(「배달기록」 탭)을 보여 줍니다.</div>';
   $('main').innerHTML='<div id="map"></div><div class="mapNote hide" id="mapNote"></div>'+
     '<div class="legend"><div><i style="background:var(--ok)"></i>배달함 (사진 있음)</div><div><i style="background:#fff;border:2px solid #888"></i>아직 기록 없음</div><div><i style="background:#d08a1e"></i>예정에 없던 기록</div><div><i style="background:#c9c9c9"></i>취소</div></div>';
   $('sDate').onchange=function(){S.sdate=this.value;loadStatus();};
   if(admin)$('sWorker').onchange=function(){S.sworker=this.value;renderStatus();drawMap();};
-  $('sReload').onclick=loadStatus;
+  $('sReload').onclick=loadStatus;$('sXlsx').onclick=statusXlsx;
   S.rec=null;initMap();loadStatus();
 }
 function loadStatus(){
@@ -970,6 +1054,18 @@ function statusData(){
     if(items.length||cx.length||extra.length)gs.push({w:w,items:items,cx:cx,extra:extra});
   });
   return gs;
+}
+/* 배달 현황 엑셀: 지금 고른 날짜·담당자 그대로 */
+function statusXlsx(){
+  if(!S.rec){toast('아직 불러오는 중입니다.',true);return;}
+  var aoa=[['날짜','배달인력','순번','이름','읍면','주소','개수','상태','시간','기록한 배달인력','사진']];
+  statusData().forEach(function(g){
+    g.items.forEach(function(it,i){var r=it.rec;aoa.push([S.sdate,g.w||'담당 없음',i+1,it.t.name+(it.t.nc?' (뉴케어)':''),it.t.eup||'',it.t.addr||'',it.o.left,r?(r.mode==='수기'?'완료(수기)':'완료'):'기록 없음',r&&r.mode!=='수기'?r.time||'':'',r?r.worker||'':'',r&&r.photo?r.photo:'']);});
+    g.cx.forEach(function(o){aoa.push([S.sdate,g.w||'담당 없음','',o.t.name,o.t.eup||'',o.t.addr||'',0,'도시락 취소 '+o.cx+'개','','','']);});
+    g.extra.forEach(function(r){aoa.push([S.sdate,g.w||'담당 없음','',r.name,'','','','예정 밖 기록',r.mode==='수기'?'':r.time||'',r.worker||'',r.photo||'']);});
+  });
+  if(aoa.length<2){toast('이 날 배달 예정과 기록이 없습니다.',true);return;}
+  aoaXlsx('배달현황 '+S.sdate,aoa,[11,10,5,12,8,30,5,14,7,12,40],'배달현황_'+S.sdate+(S.sworker==='*'?'':'_'+S.sworker)+'.xlsx');
 }
 function renderStatus(){
   if(!$('sSum'))return;
@@ -1816,12 +1912,12 @@ function pagePeople(){
   $('main').innerHTML='<div class="ttl"><h3>대상자 관리</h3><span class="muted">원본: 식사GO 「대상자 명단」</span><span class="sp"></span><button class="main" id="pNew">+ 새 대상자</button></div>'+
     '<div class="tools"><input id="pFind" placeholder="이름·주소·읍면·연락처 검색" style="width:220px"> '+
     '<select id="pShow"><option value="on">이용 중</option><option value="end">종결</option><option value="">전체</option><option value="v">바우처 대상</option><option value="nc">뉴케어</option><option value="nw">배달담당 없음</option><option value="cam">식사캠 명단과 다름</option></select>'+
-    '<span class="sp"></span><span id="pCnt" class="muted"></span></div><div id="pSync" class="sum" style="max-width:1000px;margin-bottom:8px">식사캠 명단 자동 맞춤: 확인 중…</div><div id="pTbl"><div class="empty">불러오는 중…</div></div>'+
+    '<span class="sp"></span><span id="pCnt" class="muted"></span> <button id="pXlsx">📥 엑셀 받기</button></div><div id="pSync" class="sum" style="max-width:1000px;margin-bottom:8px">식사캠 명단 자동 맞춤: 확인 중…</div><div id="pTbl"><div class="empty">불러오는 중…</div></div>'+
     '<div class="hint">· 저장하면 식사GO 「대상자 명단」에 바로 적히고, 식사캠 「대상자」 탭(배달 지도·식사캠 앱 명단)도 같이 맞춰집니다. 종결하면 식사캠 명단에서 빠집니다.<br>'+
     '· 자부담여부·읍면·번호·주간 횟수는 시트 수식이 채웁니다 (기초연금이면 자부담).<br>'+
     '· 「바우처」를 「예」로 두면 「도시락 입력」에서 카드결제가 기본으로 표시됩니다. 비워 두면 지난 기록을 따릅니다.<br>'+
     '· 「제공내역」에 기록이 있는 분은 이름을 바꿀 수 없습니다 (청구 기록과 이어지는 열쇠라서). 바꿔야 하면 시트에서 직접 고쳐 주세요.</div>';
-  $('pFind').oninput=renderPeople;$('pShow').onchange=renderPeople;
+  $('pFind').oninput=renderPeople;$('pShow').onchange=renderPeople;$('pXlsx').onclick=peopleXlsx;
   $('pNew').onclick=function(){personForm(null);};
   loadPeople();loadSync();
 }
@@ -1843,14 +1939,29 @@ function renderSync(st){
 }
 function loadPeople(){call('대상자목록',S.token).then(function(r){S.pp=r;if(S.page==='people')renderPeople();});}
 function camDiff(p){return (!p.end&&!p.inCam)||(p.end&&p.inCam);}
+function peopleRows(){
+  var r=S.pp,q=$('pFind').value.trim(),f=$('pShow').value;
+  return r.people.filter(function(p){
+    if(f==='on'&&p.end||f==='end'&&!p.end||f==='v'&&p.voucher!==1||f==='nc'&&!p.nc||f==='nw'&&(p.end||p.assign)||f==='cam'&&!camDiff(p))return false;
+    if(q&&(p.name+' '+p.addr+' '+p.eup+' '+p.phone+' '+p.guard).indexOf(q)<0)return false;return true;
+  }).sort(function(a,b){return a.name<b.name?-1:1;});
+}
+/* 대상자 관리 엑셀: 지금 화면의 검색·보기 그대로 */
+function peopleXlsx(){
+  if(!S.pp||!S.pp.people){toast('아직 불러오는 중입니다.',true);return;}
+  var rows=peopleRows(),sel=$('pShow'),lab=sel.options[sel.selectedIndex].text;
+  var aoa=[['성명','생년월일','나이','성별','수급종류','자부담','읍면','주소','연락처','보호자','화','목','금','제공일','상태','종료일','종결사유','배달담당','바우처','바우처시작일','뉴케어','식사캠 명단','회의 차수','메모']];
+  rows.forEach(function(p){aoa.push([p.name,p.birth||'',age(p.birth),p.sex||'',p.kind||'',p.self?1:0,p.eup||'',p.addr||'',p.phone||'',p.guard||'',
+    +(p.days&&p.days['화'])||'',+(p.days&&p.days['목'])||'',+(p.days&&p.days['금'])||'',p.start||p.startText||'',p.end?'종결':'이용 중',p.endDate||'',p.endWhy||'',p.assign||'',
+    p.voucher===1?'예':p.voucher===0?'아니오':'',p.vstart||'',p.nc?'예':'',camDiff(p)?(p.end?'식사캠에 남음':'식사캠에 없음'):'',p.meeting||'',p.memo||'']);});
+  if(aoa.length<2){toast('내보낼 분이 없습니다.',true);return;}
+  aoaXlsx('대상자 '+lab,aoa,[10,11,5,5,12,6,8,30,16,14,4,4,4,11,8,11,14,9,7,11,6,12,9,30],'대상자명단_'+lab+'_'+ymd(new Date())+'.xlsx');
+}
 function renderPeople(){
   var r=S.pp;if(!r||!$('pTbl'))return;
   var q=$('pFind').value.trim(),f=$('pShow').value,n=0;
   var on=r.people.filter(function(p){return !p.end;}).length;
-  var rows=r.people.filter(function(p){
-    if(f==='on'&&p.end||f==='end'&&!p.end||f==='v'&&p.voucher!==1||f==='nc'&&!p.nc||f==='nw'&&(p.end||p.assign)||f==='cam'&&!camDiff(p))return false;
-    if(q&&(p.name+' '+p.addr+' '+p.eup+' '+p.phone+' '+p.guard).indexOf(q)<0)return false;return true;
-  }).sort(function(a,b){return a.name<b.name?-1:1;});
+  var rows=peopleRows();
   var h='<table class="list pp"><tr><th>성명</th><th>생년월일</th><th>읍면</th><th>수급종류</th><th>요일</th><th>제공일</th><th>상태</th><th>배달담당</th><th>연락처</th><th>메모</th></tr>';
   rows.forEach(function(p){n++;
     h+='<tr data-r="'+p.row+'" class="'+(p.end?'endr':'')+'"><td class="l"><b>'+esc(p.name)+'</b>'+ncTag(p)+(p.self?' <span class="tag">자부담</span>':'')+(p.voucher===1?' <span class="tag sea">바우처</span>':'')+
