@@ -208,6 +208,7 @@ table.pp tr{cursor:pointer}
 .addrPrev h2{font-size:16px;margin:0 0 3px}.addrPrev h2 small{font-weight:500;font-size:13px}.addrPrev .sub{font-size:12px;color:#666;margin-bottom:6px}.addrPrev .foot{font-size:11px;color:#777;margin-top:4px}
 .addrPrev{overflow-x:auto}
 table.addr{width:100%;border-collapse:collapse;font-size:12.5px;min-width:620px}table.addr th,table.addr td{border:1px solid #555;padding:4px 3px;text-align:center}table.addr th{background:#eef2f5}table.addr td.l{text-align:left}
+table.addr td.x{background:#d0d0d0;font-weight:700}table.addr tr.cx td.x{background:#b8b8b8}table.addr td.l,table.addr td.ph{white-space:pre-line}
 .form .row2{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .form .row2 input,.form .row2 select{width:auto;flex:1;min-width:120px}
 .form .row2 input[type=radio],.form .row2 input[type=checkbox]{flex:none;min-width:0;width:auto;margin:0 4px 0 0}
@@ -808,7 +809,7 @@ function openNav(){
 var ADDR_CSS='table.addr{width:100%;border-collapse:collapse;font-size:12px}table.addr th,table.addr td{border:1px solid #000;padding:4px 3px;text-align:center}'+
   'table.addr th{background:#eef2f5}table.addr th.on{background:#a9bccb}table.addr td.l{text-align:left;white-space:pre-line}table.addr tr{page-break-inside:avoid}table.addr small{font-size:10px}'+
   'table.addr tr.cx td{background:#e4e4e4;-webkit-print-color-adjust:exact;print-color-adjust:exact;color:#333}table.addr tr.cx s{text-decoration-thickness:2px}table.addr .cxl{font-size:10px;font-weight:700}'+
-  'table.addr td.x{font-weight:700;font-size:14px}table.addr td.nc{font-weight:700}table.addr tr.tot td{background:#eef2f5;font-weight:700;-webkit-print-color-adjust:exact;print-color-adjust:exact}table.addr tr.tot td.on{background:#a9bccb}table.addr th.on{-webkit-print-color-adjust:exact;print-color-adjust:exact}'+
+  'table.addr td.x{font-weight:700;font-size:14px;background:#d0d0d0;-webkit-print-color-adjust:exact;print-color-adjust:exact}table.addr tr.cx td.x{background:#b8b8b8}table.addr td.nc{font-weight:700}table.addr tr.tot td{background:#eef2f5;font-weight:700;-webkit-print-color-adjust:exact;print-color-adjust:exact}table.addr tr.tot td.on{background:#a9bccb}table.addr th.on{-webkit-print-color-adjust:exact;print-color-adjust:exact}'+
   'table.addr td.ph{white-space:pre-line;font-size:11px}';
 var DN3=['화','목','금'];
 /* 도시락 취소된 분도 출력물에는 코스 자리에 넣음 (매일 같은 길을 도는 배달인력이 습관처럼 들르지 않게). 지도 화면은 그대로 */
@@ -930,8 +931,15 @@ function addrPrint(M,unsaved){
   if(pw.document.fonts&&pw.document.fonts.ready)pw.document.fonts.ready.then(function(){setTimeout(go,200);});else setTimeout(go,600);
 }
 /* 엑셀: 한 사람당 시트 하나 (시트 이름 = 주된 배달 지역, 없으면 이름). 1행 제목(병합), 2행 머리글, 끝에 총계 */
+var XLSX_STYLE_URL='https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js';
+function loadXlsxStyle(){ // 칸 색·테두리를 넣을 수 있는 판(xlsx-js-style). 못 불러오면 보통 판으로 (색 없이)
+  if(window.XLSXS)return Promise.resolve(window.XLSXS);
+  return new Promise(function(ok){var keep=window.XLSX,sc=document.createElement('script');sc.src=XLSX_STYLE_URL;
+    sc.onload=function(){var X=window.XLSX;if(keep)window.XLSX=keep;if(X&&X!==keep){window.XLSXS=X;ok(X);}else loadXlsx().then(ok,function(){ok(null);});};
+    sc.onerror=function(){loadXlsx().then(ok,function(){ok(null);});};document.head.appendChild(sc);}).then(function(X){if(!X)throw new Error('엑셀 도구를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.');return X;});
+}
 function addrXlsx(M){
-  loadXlsx().then(function(X){
+  loadXlsxStyle().then(function(X){
     var wb=X.utils.book_new(),used={};
     M.groups.forEach(function(g){
       var aoa=[[ADDR_TITLE+' · '+g.worker+(areaOf(g.worker)?' ('+areaOf(g.worker)+')':'')+' · '+(M.mode==='day'?M.date+' ('+dayName(M.date)+') 배달할 곳':M.date+' 주 기준')],['구분','성명','성별','주소','연락처','화','목','금','카드 결제 금액']];
@@ -945,6 +953,19 @@ function addrXlsx(M){
       ['F','G','H'].forEach(function(c,k){ws[c+(n+1)]={t:'n',v:g.tot.d[k],f:'SUM('+c+'3:'+c+n+')'};});
       ws['!merges']=[{s:{r:0,c:0},e:{r:0,c:8}},{s:{r:n,c:0},e:{r:n,c:4}},{s:{r:n+1,c:0},e:{r:n+1,c:4}}];
       for(var ri=3;ri<=n;ri++){var ac=ws['I'+ri];if(ac&&ac.t==='n')ac.z='#,##0"원"';}
+      // 칸 모양: 테두리, 머리글·총계 진하게, 도시락 취소(X)는 회색 음영, 전부 취소된 줄은 줄 전체 회색 (스타일 지원 판에서만 보임)
+      var bd={style:'thin',color:{rgb:'000000'}},B={top:bd,bottom:bd,left:bd,right:bd},ctr={horizontal:'center',vertical:'center',wrapText:true};
+      var st=function(addr,o){var c=ws[addr]||(ws[addr]={t:'s',v:''});c.s=Object.assign({border:B,alignment:ctr,font:{name:'맑은 고딕',sz:10}},o||{});};
+      ws.A1.s={font:{name:'맑은 고딕',sz:14,bold:true},alignment:{horizontal:'center'}};
+      var COL='ABCDEFGHI';
+      for(var r2=2;r2<=n+2;r2++)for(var ci=0;ci<9;ci++){
+        var a=COL[ci]+r2,x=r2>2&&r2<=n?g.rows[r2-3]:null,o={};
+        if(r2===2||r2>n)o={font:{name:'맑은 고딕',sz:10,bold:true},fill:{patternType:'solid',fgColor:{rgb:'EEF2F5'}}};
+        if(ci===3||(ci===1&&x&&x.cx))o.alignment={horizontal:'left',vertical:'center',wrapText:true};
+        if(x&&x.cx)o.fill={patternType:'solid',fgColor:{rgb:'E4E4E4'}};
+        if(x&&ci>=5&&ci<=7&&x.cells[ci-5].x){o.fill={patternType:'solid',fgColor:{rgb:'BFBFBF'}};o.font={name:'맑은 고딕',sz:11,bold:true};}
+        st(a,o);if(ci===8&&ws[a].z)ws[a].s.numFmt=ws[a].z;
+      }
       ws['!cols']=[{wch:6},{wch:12},{wch:5},{wch:34},{wch:22},{wch:6},{wch:6},{wch:6},{wch:14}];
       var nm=(areaOf(g.worker)||g.worker||'담당 없음').replace(/[\\\/\?\*\[\]:]/g,'').slice(0,28)||'시트';if(used[nm])nm=(nm+' '+g.worker).slice(0,31);used[nm]=1;
       X.utils.book_append_sheet(wb,ws,nm);
