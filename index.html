@@ -1872,8 +1872,9 @@ function pbModel(){
     var want=sc==='photo'?p.photos.map(function(x){return x.date;}).filter(function(d){return !r.zeros[p.name+'|'+d];})
       :Object.keys(p.prov).filter(function(d){return sc==='all'||!p.prov[d].card;}).sort();
     if(!want.length)return;
-    var wc={};want.forEach(function(d){var w=(p.prov[d]&&p.prov[d].worker)||(pm[d]&&pm[d].worker)||'';if(w)wc[w]=(wc[w]||0)+1;});
-    var mw=Object.keys(wc).sort(function(a,b){return wc[b]-wc[a];})[0]||'';
+    // 배달인력 = 조회 기간 안 마지막 배달일에 배달한 사람 (사용자 지시 2026-12-14)
+    var mw='',ds=want.slice().sort();
+    for(var k=ds.length-1;k>=0&&!mw;k--)mw=(p.prov[ds[k]]&&p.prov[ds[k]].worker)||(pm[ds[k]]&&pm[ds[k]].worker)||'';
     var o={name:p.name,eup:p.eup,worker:mw,photos:[],missing:[],excl:[],extra:[]};
     want.forEach(function(d){var x=pm[d];if(!x)o.missing.push(d);else if(S.pbx[x.id])o.excl.push(x);else o.photos.push(x);});
     p.photos.forEach(function(x){if(want.indexOf(x.date)<0)o.extra.push({d:x.date,why:r.zeros[p.name+'|'+x.date]?'배달안함':p.prov[x.date]?'카드':'제공내역에 없음'});});
