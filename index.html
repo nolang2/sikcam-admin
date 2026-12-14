@@ -1965,6 +1965,7 @@ function pbFix(id){
   };
   var after=function(msg){m.remove();toast(msg);S.pd=null;renderPb();};
   $('pfSave').onclick=function(){
+    if(nw)return toast('고른 사진은 아직 바뀌지 않았습니다. 「이 사진으로 바꾸기」를 눌러 주세요.',true);
     var nm=$('pfWho').value,d=$('pfDate').value,t=$('pfTime').value;
     if(!d)return toast('날짜를 골라 주세요.',true);
     if(nm===own.name&&d===x.date&&t===x.time)return toast('바뀐 것이 없습니다.',true);
