@@ -161,6 +161,23 @@ table.sig2{width:100%;border-collapse:collapse;font-size:13px}
 table.sig2 th,table.sig2 td{border:1px solid #000;padding:4px;text-align:center;height:11mm}
 table.sig2 th{background:#eef2f5;height:auto}
 .page .foot{font-size:11px;color:#444;margin-top:6px}
+.page.rec{padding:9mm 12mm;color:#000}
+.page.rec h1{border:2px solid #000;background:#dfe6f7;font-size:24px;font-weight:500;letter-spacing:2px;margin:0 0 4mm;padding:2mm 0;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+table.rec1,table.rec2{width:100%;border-collapse:collapse;table-layout:fixed;border:2px solid #000;font-size:13.5px;color:#000}
+table.rec1{margin-bottom:3mm}
+table.rec1 th,table.rec1 td,table.rec2 th,table.rec2 td{border:1px solid #000;padding:0 4px;text-align:center;line-height:1.25}
+table.rec1 th,table.rec1 td{height:8.2mm}
+table.rec1 td.l{text-align:left;padding-left:8px}
+table.rec1 td.l i{display:inline-block;width:10mm}
+table.rec2 th{font-weight:500;background:#e6e6e6;height:7mm;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+table.rec2 th.dg{font-weight:700}
+table.rec2 th.dg span{display:block;text-align:right}table.rec2 th.dg span+span{text-align:left;margin-top:1.5mm}
+table.rec2 tr.dr td{height:11.2mm}
+.page.rec h1 small{font-size:15px;letter-spacing:0;margin-left:8px}
+table.rec2 td.dt small{font-size:10.5px;color:#555}
+table.rec2 td.dt .bl i{display:inline-block;width:5mm}
+table.rec2 tr.etc td{height:12mm;font-size:11.5px}table.rec2 tr.etc2 td{height:17mm;font-size:11.5px}
+.page.rec .rn{font-size:12px;margin-top:2mm;text-decoration:underline}
 /* 청구서·영수증·실적 */
 .doc h1{font-size:19px;letter-spacing:1px;margin:6mm 0 3mm}
 .doc h2{text-align:center;font-size:24px;letter-spacing:10px;margin:0 0 8mm}
@@ -1247,24 +1264,36 @@ function pageSign(){
   var d=S.d,admin=S.me.role==='관리자',ym=ymd(new Date()).slice(0,7);
   var wOpt=(admin?'<option value="">전체 (담당자별로 한 장씩)</option>':'')+d.workers.filter(function(w){return admin||w===S.me.name;}).map(function(w){return '<option>'+esc(w)+'</option>';}).join('');
   $('main').innerHTML='<div class="ttl"><h3>서명지 출력</h3><span class="sp"></span>'+
-    '<input type="month" id="sMonth" value="'+ym+'"> <select id="sWorker">'+wOpt+'</select> '+
-    '<select id="sMode"><option value="w">담당자별 (대상자 × 날짜 표)</option><option value="t">대상자별 (1명 1장)</option></select> '+
+    '<input type="month" id="sMonth" value="'+ym+'"> <label>기간 <input type="date" id="sFrom"></label> ~ <input type="date" id="sTo"> <button id="sFull">한 달 전체</button> <select id="sWorker">'+wOpt+'</select> '+
+    '<select id="sWho"><option value="">대상자 전체</option></select> '+
+    '<select id="sMode"><option value="t">제공 기록지 (1명 1장)</option><option value="w">담당자별 (대상자 × 날짜 표)</option></select> '+
     '<button class="main" id="sPrint">🖨 출력</button></div>'+
-    '<div class="hint">양식을 받기 전 임시 서식입니다. 한 달에 1장을 쓰고, 배달 요일(화·목·금, 조도는 화·목) 칸에 어르신 서명을 받습니다. 미리 취소된 날은 빗금으로 표시됩니다. 양식 파일을 주시면 그 모양에 맞춰 바꿔 드릴게요.</div>'+
+    '<div class="hint">「식사지원 서비스 제공 기록지」 양식입니다. 한 분에 한 장이고, 배달일이 미리 적혀 나옵니다. 달을 고르면 한 달 전체이고, 일부만 청구할 때는 기간을 바꾸면 그 기간의 배달일만 나옵니다. 날짜 줄은 한 장에 15줄이고, 남는 빈 줄은 식사일이 바뀌거나 늘었을 때 날짜를 손으로 적는 칸이라 다시 출력하지 않아도 됩니다.</div>'+
     '<div id="printArea"></div>';
-  $('sMonth').onchange=renderSign;$('sWorker').onchange=renderSign;$('sMode').onchange=renderSign;
+  function full(){var m=$('sMonth').value;if(!m)return;var q=m.split('-');$('sFrom').value=m+'-01';$('sTo').value=ymd(new Date(+q[0],+q[1],0));}
+  full();
+  $('sMonth').onchange=$('sFull').onclick=function(){full();renderSign();};
+  $('sFrom').onchange=$('sTo').onchange=function(){if($('sFrom').value)$('sMonth').value=$('sFrom').value.slice(0,7);renderSign();};
+  $('sWorker').onchange=function(){$('sWho').value='';renderSign();};$('sMode').onchange=renderSign;$('sWho').onchange=renderSign;
   $('sPrint').onclick=function(){window.print();};
   renderSign();
+  // 생년월일·보장구분(수급종류)·자부담은 식사GO 「대상자 명단」에서 (관리자만 볼 수 있음)
+  if(admin)call('대상자목록',S.token).then(function(r){S.signPP={};r.people.forEach(function(p){if(p.end)return;S.signPP[p.inCam||p.name]=p;});if(S.page==='sign')renderSign();});
 }
-function monthDates(ym){var p=ym.split('-'),d=new Date(+p[0],+p[1]-1,1),r=[];while(d.getMonth()===+p[1]-1){if(isDeliv(ymd(d)))r.push(ymd(d));d.setDate(d.getDate()+1);}return r;}
+/* 제공 기록지: 날짜 줄은 한 장에 15줄. 배달일이 15일을 넘으면 다음 장으로 이어짐 */
+var SIGN_ROWS=15;
+function rangeDates(a,b){var d=parseYmd(a),r=[],x;while((x=ymd(d))<=b){if(isDeliv(x))r.push(x);d.setDate(d.getDate()+1);}return r;}
 function renderSign(){
-  var ym=$('sMonth').value,wsel=$('sWorker').value,mode=$('sMode').value,d=S.d;
-  if(!ym)return;
-  var dates=monthDates(ym),ws=wsel?[wsel]:d.workers.slice(),org=esc(d.cfg['기관명']||''),title=esc(d.cfg['서명지제목']||'도시락 배달 확인서');
-  var yt=ym.split('-'),mTitle=yt[0]+'년 '+(+yt[1])+'월';
+  var from=$('sFrom').value,to=$('sTo').value,wsel=$('sWorker').value,mode=$('sMode').value,d=S.d;
+  var bad=!from||!to?'기간을 넣어 주세요.':to<from?'끝나는 날이 시작하는 날보다 빠릅니다.':(parseYmd(to)-parseYmd(from))/864e5>92?'기간은 석 달까지만 고를 수 있습니다.':'';
+  if(bad){$('printArea').innerHTML='<div class="empty" style="background:#fff">'+bad+'</div>';return;}
+  var ym=from.slice(0,7),ym2=to.slice(0,7),yt=ym.split('-'),part1=from.slice(8)!=='01'||to!==ymd(new Date(+ym2.slice(0,4),+ym2.slice(5),0)); // part1: 한 달 전체가 아님
+  var md=function(x){return (+x.slice(5,7))+'. '+(+x.slice(8))+'.';},period=part1?md(from)+' ~ '+md(to):'';
+  var dates=rangeDates(from,to),ws=wsel?[wsel]:d.workers.slice(),org=esc(d.cfg['기관명']||''),title=esc(d.cfg['서명지제목']||'도시락 배달 확인서');
+  var mTitle=yt[0]+'년 '+(+yt[1])+'월'+(ym2!==ym?' ~ '+(+ym2.slice(5))+'월':'')+(period?' ('+period+')':'');
   var html='';
   function targetsOf(w){
-    var ord=d.orders[w]||[],list=d.targets.filter(function(t){return t.worker===w&&dates.some(function(x){return dueCount(t,x);});});
+    var ord=d.orders[w]||[],list=d.targets.filter(function(t){return (t.worker||'')===w&&dates.some(function(x){return dueCount(t,x);});});
     list.sort(function(a,b){var ka=a.name,kb=b.name,ia=ord.indexOf(ka),ib=ord.indexOf(kb);ia=ia<0?9999:ia;ib=ib<0?9999:ib;return ia-ib||(a.name<b.name?-1:1);});
     return list;
   }
@@ -1286,20 +1315,36 @@ function renderSign(){
       }
     });
   } else {
+    var who=$('sWho').value,names=[],selfU=(+d.cfg['본인부담단가']||2200).toLocaleString(),yy=ym.slice(2,4),mm=(+ym.slice(5))+'월'+(ym2!==ym?'~'+(+ym2.slice(5))+'월':'');
+    if(!wsel&&S.me.role==='관리자')ws.push(''); // 담당이 아직 없는 분도 뒤에 나옴
     ws.forEach(function(w){targetsOf(w).forEach(function(t){
-      var my=dates.filter(function(x){return dueCount(t,x);});
-      html+='<div class="page port"><h1>'+title+'</h1><div class="meta"><span>'+org+'</span><span><b>'+mTitle+'</b></span></div>'+
-        '<table class="sig2"><tr><th style="width:22%">성명</th><td class="nm" style="text-align:left;padding-left:10px"><b>'+esc(t.name)+'</b></td><th style="width:18%">담당</th><td>'+esc(w)+'</td></tr>'+
-        '<tr><th>주소</th><td colspan="3" style="text-align:left;padding-left:10px">'+esc(t.addr||'')+'</td></tr></table><br>'+
-        '<table class="sig2"><tr><th style="width:8%">번호</th><th style="width:22%">배달일</th><th style="width:12%">개수</th><th>받는 분 서명</th><th style="width:20%">비고</th></tr>';
-      my.forEach(function(x,i){var due=dueCount(t,x),cx=cancelCount(x,t.name,due);
-        html+='<tr><td>'+(i+1)+'</td><td>'+(+x.slice(5,7))+'/'+(+x.slice(8))+' ('+dayName(x)+')</td><td>'+(cx>=due?'-':(due-cx))+'</td><td'+(cx>=due?' class="cxc"':'')+'>'+(cx>=due?'취소':'')+'</td><td></td></tr>';});
-      html+='</table><div class="foot">출력일 '+ymd(new Date())+'</div></div>';
+      names.push(t.name);if(who&&t.name!==who)return;
+      var my=dates.filter(function(x){return dueCount(t,x);}),p=(S.signPP||{})[t.name]||null,jo=isJodo(t);
+      var wd=(jo?['화','목']:['화','목','금'].filter(function(k){return t.days[k];})).map(function(k){return k+'요일';}).join(', ');
+      for(var q=0;q<my.length;q+=SIGN_ROWS){
+      html+='<div class="page port rec"><h1>'+mm+' 식사지원 서비스 제공 기록지'+(period?'<small>('+period+')</small>':'')+'</h1>'+
+        '<table class="rec1"><colgroup><col style="width:11.5%"><col style="width:15%"><col style="width:11.5%"><col style="width:21%"><col style="width:13%"><col></colgroup>'+
+        '<tr><th rowspan="2">이 용 자</th><td rowspan="2"><b>'+esc(t.name.replace(/\(조도\)$/,''))+'</b>'+(t.eup?'<br>('+esc(t.eup)+')':'')+'</td><th rowspan="2">생년월일</th><td rowspan="2">'+esc(p&&p.birth||'')+'</td><th>제공요일</th><td class="l">'+wd+'</td></tr>'+
+        '<tr><th>제공횟수</th><td class="l">월 <i></i> 회</td></tr>'+
+        '<tr><th rowspan="2">제공인력</th><td rowspan="2">'+esc(w)+'</td><th rowspan="2">제공기관</th><td rowspan="2">'+org+'</td><th>보장구분</th><td class="l">'+esc(p&&p.kind||'')+'</td></tr>'+
+        '<tr><th>자부담비용</th><td class="l">'+(p?(p.self?'1회 '+selfU+'원':'없음'):'')+'</td></tr></table>'+
+        '<table class="rec2"><colgroup><col style="width:16.5%"><col style="width:15%"><col style="width:10.5%"><col style="width:10.5%"><col style="width:16.5%"><col style="width:16%"><col></colgroup>'+
+        '<tr class="hd"><th rowspan="2" class="dg"><span>제공일자</span><span>서비스내용</span></th><th rowspan="2">배달시간</th><th rowspan="2">①도시락<br>지원</th><th rowspan="2">②밑반찬<br>지원</th><th colspan="3">서명</th></tr>'+
+        '<tr class="hd"><th>이용자<br>서명</th><th>종사자</th><th>기관</th></tr>';
+      for(var i=0;i<SIGN_ROWS;i++){
+        var x=my[q+i],due=x?dueCount(t,x):0,cx=x?cancelCount(x,t.name,due):0;
+        html+='<tr class="dr"><td class="dt">'+(x?x.slice(2,4)+'. '+md(x)+(cx>=due?' <small>취소</small>':due-cx>1?' <small>'+(due-cx)+'개</small>':''):'<span class="bl">'+yy+'. <i></i>. <i></i>.</span>')+'</td><td></td><td></td><td></td><td></td><td></td><td></td></tr>';
+      }
+      html+='<tr class="etc"><td>기타<br>(필요시, 직접기재)</td><td colspan="6"></td></tr><tr class="etc2"><td>특이사항<br>(이용자상태 또는<br>서비스 제공계약<br>관련 특이사항)</td><td colspan="6"></td></tr></table>'+
+        '<div class="rn">* 당일 제공한 서비스 해당란에 ‘○’ 표시 또는 직접 기재(제공하지 않은 서비스는 공란 처리)</div></div>';
+      }
     });});
+    var so=$('sWho'),sv=so.value;so.innerHTML='<option value="">대상자 전체 '+names.length+'명</option>'+names.map(function(n){return '<option>'+esc(n)+'</option>';}).join('');so.value=sv;
   }
-  $('printArea').innerHTML=html||'<div class="empty" style="background:#fff">이 달 배달 대상이 없습니다. 관리 → 담당 배정을 먼저 해 주세요.</div>';
+  $('sWho').classList.toggle('hide',mode==='w');
+  $('printArea').innerHTML=html||'<div class="empty" style="background:#fff">이 기간에 배달 대상이 없습니다. 관리 → 담당 배정을 먼저 해 주세요.</div>';
   var st=document.getElementById('pgSize');if(!st){st=document.createElement('style');st.id='pgSize';document.head.appendChild(st);}
-  st.textContent='@media print{@page{size:A4 '+(mode==='w'?'landscape':'portrait')+';margin:8mm}}';
+  st.textContent='@media print{@page{size:A4 '+(mode==='w'?'landscape;margin:8mm':'portrait;margin:9mm 12mm')+'}}';
 }
 
 
