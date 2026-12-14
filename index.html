@@ -1812,13 +1812,13 @@ function renderPb(){
     '<select id="pbWk"><option value="">배달인력 전체</option>'+Object.keys(wks).sort().map(function(w){return '<option value="'+esc(w)+'"'+(w===S.st.pwk?' selected':'')+'>'+esc(w)+' ('+wks[w]+'명)</option>';}).join('')+'</select> '+
     '<select id="pbEup"><option value="">읍면 전체</option>'+Object.keys(eups).sort().map(function(e){return '<option'+(e===S.st.peup?' selected':'')+'>'+esc(e)+'</option>';}).join('')+'</select> '+
     '<select id="tWho"><option value="">대상자 전체 '+who.length+'명</option>'+who.map(function(p){return '<option'+(p.name===S.st.who?' selected':'')+'>'+esc(p.name)+'</option>';}).join('')+'</select>'+
-    '<span class="sp"></span><span class="muted" id="pbProg"></span> <button class="main" id="tPrint">🖨 출력</button>';
+    '<span class="sp"></span><span class="muted" id="pbProg"></span> <button id="pbUp">📷 사진 올리기</button> <button class="main" id="tPrint">🖨 출력</button>';
   var info='<div class="pbinfo">'+list.length+'명 · 사진 '+nPh+'장'+(miss?' · <b class="w">사진 없는 날 '+miss+'일</b>':'')+
     ' <span class="muted">— 한 사람이 같은 날 여러 장 찍었으면 그날 마지막 사진을 씁니다. 잘못 찍은 사진은 사진 위 「빼기」를 누르세요.</span>';
   var warn=[];
   list.forEach(function(p){
     var w=[];
-    if(p.missing.length)w.push('사진 없음 '+p.missing.map(function(d){return d.slice(5);}).join(', '));
+    if(p.missing.length)w.push('사진 없음 '+p.missing.map(function(d){return d.slice(5);}).join(', ')+' <a data-up="'+esc(p.name)+'">📷 사진 올리기</a>');
     var ex=p.extra.filter(function(x){return x.why==='제공내역에 없음';});
     if(ex.length)w.push('제공내역에 없는 사진 '+ex.map(function(x){return x.d.slice(5);}).join(', ')+' (넣지 않음)');
     if(p.excl.length)w.push('뺀 사진 '+p.excl.map(function(x){return '<a data-ux="'+x.id+'">'+x.date.slice(5)+' 되돌리기</a>';}).join(', '));
@@ -1832,6 +1832,8 @@ function renderPb(){
   $('pbWk').onchange=function(){S.st.pwk=this.value;S.st.who='';renderPb();};
   $('tWho').onchange=function(){S.st.who=this.value;renderPb();};
   [].forEach.call($('tTools').querySelectorAll('[data-ux]'),function(a){a.onclick=function(){delete S.pbx[a.getAttribute('data-ux')];renderPb();};});
+  [].forEach.call($('tTools').querySelectorAll('[data-up]'),function(a){a.onclick=function(){pbUpload(a.getAttribute('data-up'));};});
+  $('pbUp').onclick=function(){pbUpload(S.st.who||'');};
   $('tPrint').onclick=function(){
     var left=document.querySelectorAll('#printArea img[data-id]:not([src])').length;
     if(left){toast('사진을 다 불러온 뒤 출력해 주세요. (남은 사진 '+left+'장)',true);return;}
@@ -1907,6 +1909,103 @@ function pbLoad(){
     },function(e){toast((e&&e.message)||'사진을 못 불러왔습니다.',true);});
   };
   step();
+}
+
+/* ---------- 일반(타임스탬프) 카메라 사진 올리기: 식사캠과 같은 드라이브 폴더 + 「배달기록」 한 줄 ---------- */
+/** JPEG 촬영 정보(EXIF)의 촬영 시각 "YYYY:MM:DD HH:MM:SS" → {date,time}. 없으면 null */
+function exifTime(buf){
+  try{
+    var v=new DataView(buf),o=2;if(v.getUint16(0)!==0xFFD8)return null;
+    while(o<v.byteLength-4){
+      var mk=v.getUint16(o),len=v.getUint16(o+2);
+      if(mk===0xFFE1&&v.getUint32(o+4)===0x45786966){
+        var t=o+10,le=v.getUint16(t)===0x4949,g16=function(x){return v.getUint16(x,le);},g32=function(x){return v.getUint32(x,le);};
+        var str=function(off){var s='';for(var i=0;i<19;i++)s+=String.fromCharCode(v.getUint8(t+off+i));return s;};
+        var ifd=function(off,want){var n=g16(t+off),res={};for(var i=0;i<n;i++){var e=t+off+2+i*12,tag=g16(e);if(want.indexOf(tag)>=0)res[tag]=g32(e+8);}return res;};
+        var i0=ifd(g32(t+4),[0x0132,0x8769]),dt=null;
+        if(i0[0x8769]){var ex=ifd(i0[0x8769],[0x9003]);if(ex[0x9003])dt=str(ex[0x9003]);}
+        if(!dt&&i0[0x0132])dt=str(i0[0x0132]);
+        var m=dt&&dt.match(/^(\d{4}):(\d{2}):(\d{2}) (\d{2}):(\d{2})/);
+        return m?{date:m[1]+'-'+m[2]+'-'+m[3],time:m[4]+':'+m[5]}:null;
+      }
+      if((mk&0xFF00)!==0xFF00)break;o+=2+len;
+    }
+  }catch(e){}
+  return null;
+}
+/** 파일 이름에서 날짜·시간 (20261208_101523.jpg, 2026-12-08_1015_이름.jpg 등) */
+function nameTime(n){
+  var m=String(n).match(/(20\d{2})[-_.]?(\d{2})[-_.]?(\d{2})(?:[ _-]?(\d{2})[:.]?(\d{2}))?/);
+  if(!m||+m[2]<1||+m[2]>12||+m[3]<1||+m[3]>31)return null;
+  return {date:m[1]+'-'+m[2]+'-'+m[3],time:m[4]&&+m[4]<24&&+m[5]<60?m[4]+':'+m[5]:''};
+}
+/** 긴 변 1600px JPEG로 줄임 */
+function shrinkJpeg(file){
+  return new Promise(function(res,rej){
+    var u=URL.createObjectURL(file),im=new Image();
+    im.onload=function(){var k=Math.min(1,1600/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);
+      c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);res(c.toDataURL('image/jpeg',0.86));};
+    im.onerror=function(){URL.revokeObjectURL(u);rej(new Error(file.name+': 사진을 열지 못했습니다.'));};
+    im.src=u;
+  });
+}
+function pbUpload(name){
+  var r=S.pd,people=r.people.slice().sort(function(a,b){return a.name<b.name?-1:1;});
+  var m=modal('📷 사진 올리기 (타임스탬프 카메라 사진)',
+    '<div class="muted" style="margin-bottom:8px">식사캠으로 못 찍은 날의 사진을 올립니다. 식사캠과 같은 드라이브 폴더(월/대상자)에 「날짜_시간_이름.jpg」로 저장되고, 사진 대지·배달 현황에 바로 나옵니다.</div>'+
+    '<label>대상자 <select id="puWho"><option value="">골라 주세요</option>'+people.map(function(p){return '<option'+(p.name===name?' selected':'')+'>'+esc(p.name)+'</option>';}).join('')+'</select></label>'+
+    '<div id="puMiss" class="muted" style="margin:6px 0"></div>'+
+    '<label style="display:block;margin:6px 0">사진 파일 (여러 장 가능) <input type="file" id="puFile" accept="image/jpeg,image/png" multiple></label>'+
+    '<div id="puList"></div>',
+    '<button data-x>닫기</button><button class="main" id="puGo" disabled>올리기</button>');
+  m.querySelector('.win').style.maxWidth='640px';
+  m.querySelector('[data-x]').onclick=function(){m.remove();};
+  var items=[];
+  var person=function(){var n=$('puWho').value;return r.people.filter(function(p){return p.name===n;})[0];};
+  var showMiss=function(){var p=person(),o=p&&pbModel().filter(function(x){return x.name===p.name;})[0];
+    $('puMiss').innerHTML=!p?'':o&&o.missing.length?'<span class="w" style="color:#b25e00">사진 없는 날: '+o.missing.map(function(d){return d.slice(5)+'('+dayName(d)+')';}).join(', ')+'</span>':'이 기간 사진 없는 날은 없습니다.';};
+  var draw=function(){
+    var p=person();
+    $('puList').innerHTML=items.map(function(it,i){
+      var bad=!it.date?'날짜를 넣어 주세요':p&&!p.prov[it.date]?'제공내역에 없는 날':p&&p.photos.some(function(x){return x.date===it.date;})?'이미 사진 있음 (새 사진이 그날 사진이 됨)':'';
+      return '<div style="display:flex;gap:8px;align-items:center;border-top:1px solid #eee;padding:6px 0"><img src="'+it.thumb+'" style="width:64px;height:64px;object-fit:cover">'+
+        '<div style="flex:1;min-width:0"><div class="muted" style="font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(it.file.name)+(it.src?' · '+it.src:'')+'</div>'+
+        '<input type="date" data-d="'+i+'" value="'+(it.date||'')+'"> <input type="time" data-t="'+i+'" value="'+(it.time||'')+'" style="width:110px"> <a data-rm="'+i+'">빼기</a>'+
+        (bad?'<div style="color:#b25e00;font-size:12px">'+bad+'</div>':'')+'</div></div>';
+    }).join('');
+    [].forEach.call($('puList').querySelectorAll('[data-d]'),function(x){x.onchange=function(){items[+x.getAttribute('data-d')].date=x.value;draw();};});
+    [].forEach.call($('puList').querySelectorAll('[data-t]'),function(x){x.onchange=function(){items[+x.getAttribute('data-t')].time=x.value;};});
+    [].forEach.call($('puList').querySelectorAll('[data-rm]'),function(x){x.onclick=function(){items.splice(+x.getAttribute('data-rm'),1);draw();};});
+    $('puGo').disabled=!p||!items.length||items.some(function(it){return !it.date;});
+    $('puGo').textContent=items.length?items.length+'장 올리기':'올리기';
+  };
+  $('puWho').onchange=function(){showMiss();draw();};
+  $('puFile').onchange=function(){
+    var fs=[].slice.call(this.files);this.value='';
+    Promise.all(fs.map(function(f){return f.arrayBuffer().then(function(buf){
+      var ex=exifTime(buf),nt=nameTime(f.name),c=ex||nt;
+      return {file:f,thumb:URL.createObjectURL(f),date:c?c.date:'',time:c?c.time:'',src:ex?'촬영 정보':nt?'파일 이름':'날짜 모름 — 직접 넣어 주세요'};});}))
+      .then(function(a){items=items.concat(a);items.sort(function(x,y){return (x.date+x.time)<(y.date+y.time)?-1:1;});draw();});
+  };
+  $('puGo').onclick=function(){
+    var p=person();if(!p)return;var go=this;go.disabled=true;var done=0,fail=[];
+    var next=function(){
+      if(!items.length){m.remove();toast(done+'장을 올렸습니다.'+(fail.length?' 실패 '+fail.length+'장: '+fail.join(', '):''),!!fail.length);renderPb();return;}
+      var it=items[0];go.textContent='올리는 중 '+(done+1)+'…';
+      shrinkJpeg(it.file).then(function(du){
+        var w=(p.prov[it.date]&&p.prov[it.date].worker)||'';
+        return api('사진올리기',S.token,p.name,it.date,it.time,du,w).then(function(x){
+          S.pimg[x.id]=du;
+          p.photos=p.photos.filter(function(y){return y.date!==it.date;});
+          p.photos.push({date:it.date,time:it.time,id:x.id,worker:w,n:1});
+          p.photos.sort(function(a,b){return a.date<b.date?-1:1;});
+          done++;
+        });
+      }).catch(function(e){fail.push(it.file.name+' ('+((e&&e.message)||e)+')');}).then(function(){items.shift();draw();next();});
+    };
+    next();
+  };
+  showMiss();draw();
 }
 
 /* =========================================================
@@ -2345,6 +2444,7 @@ var Demo=(function(){
     });
     return {from:from,to:to,people:people,zeros:{}};
   };
+  Demo['사진올리기']=function(tk,name,date,time,du,w){return {id:'demo_up_'+name+'_'+date+'_'+Date.now(),file:date+'_'+(time||'0000').replace(':','')+'_'+name+'.jpg',date:date,time:time,worker:w};};
   Demo['사진받기']=function(tk,ids){var o={};ids.forEach(function(id){var t=id.replace('demo_','').split('_');
     o[id]='data:image/svg+xml;charset=utf-8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600"><rect width="600" height="600" fill="#cfd8dc"/><circle cx="300" cy="260" r="120" fill="#fff"/><text x="30" y="520" font-size="40" fill="#fff" font-family="sans-serif">'+(t[1]||'')+'</text><text x="30" y="570" font-size="34" fill="#fff" font-family="sans-serif">'+(t[0]||'')+'</text></svg>');});return o;};
   Demo['월입력저장']=function(tk,ym,days,vers,zeros){var out={};Demo._zero=Demo._zero||{};Object.keys(days).forEach(function(d){out[d]=Demo['입력저장'](tk,d,days[d]);var z={};((zeros||{})[d]||[]).forEach(function(x){z[x.name]=x.worker;});Demo._zero[d]=z;});return {saved:out};};
