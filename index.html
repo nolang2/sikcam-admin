@@ -1725,7 +1725,7 @@ function won(n){return (Math.round(n)||0).toLocaleString('ko-KR')+'원';}
 function dotDate(s){var p=s.split('-');return p[0]+'. '+(+p[1])+'. '+(+p[2]);}
 function rateMap(t){var m={};String(t||'').split(/[,，\n]/).forEach(function(x){var p=x.split(':');if(p.length===2&&p[0].trim())m[p[0].trim()]=+p[1].replace(/[^\d.]/g,'')||0;});return m;}
 function pageStats(){
-  var t=new Date();if(!S.st){var pm=new Date(t.getFullYear(),t.getMonth()-(t.getDate()<=15?1:0),1);S.st={ym:ymd(pm).slice(0,7),tab:'m',who:'',issue:ymd(t)};}
+  var t=new Date();if(!S.st){S.st={ym:ymd(t).slice(0,7),tab:'m',who:'',issue:ymd(t)};}
   var ym=S.st.ym,p=ym.split('-'),last=new Date(+p[0],+p[1],0).getDate();
   if(!S.st.from){S.st.from=ym+'-01';S.st.to=ym+'-'+pad(last);}
   $('main').innerHTML='<div class="ttl"><h3>실적·청구</h3><span class="sp"></span>'+
@@ -1737,7 +1737,7 @@ function pageStats(){
   $('tLoad').onclick=loadStats;
   [].forEach.call($('tTabs').querySelectorAll('button'),function(b){b.onclick=function(){
     S.st.tab=b.getAttribute('data-t');S.st.who='';
-    if(S.st.tab==='p'){ // 사진 대지: 이번 달로 맞춤 (청구용 기본 월은 지난달이라 따로 둠)
+    if(S.st.tab==='p'){ // 사진 대지: 이번 달로 맞춤 (다른 달을 보다가 눌러도)
       var n=new Date(),ym2=ymd(n).slice(0,7),l2=new Date(n.getFullYear(),n.getMonth()+1,0).getDate();
       S.st.ym=ym2;S.st.from=ym2+'-01';S.st.to=ym2+'-'+pad(l2);S.sd=null;S.pd=null;
       $('tMonth').value=ym2;$('tFrom').value=S.st.from;$('tTo').value=S.st.to;loadStats();return;
