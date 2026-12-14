@@ -432,7 +432,7 @@ function go(p){
    ========================================================= */
 /* 도시락 취소: 시작일(date)부터 끝날짜(end)까지. end '계속' = 되돌릴 때까지, 시작일과 같으면 하루만. count 0 = 전부 */
 function cxEnd(c){return c.end||c.date;}
-function cxActive(c,today){return c.state!=='복구'&&(c.end==='계속'||cxEnd(c)>=today);}
+function cxActive(c,today){return c.state!=='복구'&&c.date<=today&&(c.end==='계속'||cxEnd(c)>=today);} // 지금 취소 중 = 시작일이 지났고 끝나는 날(포함)이 오늘 이후
 function cxHits(c,d,froms){ // 취소 c가 배달일 d에 걸리는지 (옮긴 배달일이면 하루짜리 취소는 원래 날짜로도 봄)
   if(c.state==='복구')return false;
   if(c.date<=d&&(c.end==='계속'||d<=cxEnd(c)))return true;
@@ -1226,7 +1226,7 @@ function listCancel(){
   [].forEach.call(document.querySelectorAll('#cNow button[data-id],#cList button[data-id]'),function(b){b.onclick=function(){
     var c=S.d.cancels.filter(function(x){return x.id===b.getAttribute('data-id');})[0];if(!c)return;
     if(b.getAttribute('data-one')){if(!confirm(c.name+' 님 '+c.date+' 취소를 되돌려 다시 배달할까요?'))return;cxBack(c,c.date);return;}
-    var def=nextDeliveryDay(today);if(def<c.date)def=c.date;
+    var def=today;if(def<c.date)def=c.date; // 기본은 오늘부터 다시 받기 (끝나는 날이 어제가 되어 바로 「지금 취소 중」에서 빠짐)
     var w=modal('다시 받기 · '+esc(c.name),'<div class="form"><b>취소</b><div>'+esc(cxPeriod(c))+' · '+esc(c.reason)+'</div>'+
       '<b>다시 받는 날</b><div><input type="date" id="rbFrom" value="'+def+'" style="width:auto"> <span id="rbD" class="muted"></span></div>'+
       '<small>이 날부터 다시 배달합니다. 그 전 날까지는 취소로 남아 서명지·실적에 그대로 나옵니다. 시작일('+esc(c.date)+') 이전으로 고르면 이 취소를 통째로 지웁니다.</small></div>',
