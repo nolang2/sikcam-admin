@@ -1935,6 +1935,8 @@ function pbFix(id){
   var names=r.people.map(function(p){return p.name;}).sort();
   var src=S.pimg[id];
   var m=modal('사진 고치기',
+    '<div class="box" style="margin-bottom:12px"><h4>다른 사진으로 바꾸기</h4><div class="muted" style="margin-bottom:6px">'+esc(own.name)+' '+esc(x.date)+' ('+dayName(x.date)+')의 맞는 사진을 고르세요. 새 사진을 올린 뒤 지금 사진은 지웁니다.</div>'+
+    '<input type="file" id="pfFile" accept="image/jpeg,image/png"><div id="pfNew"></div><button id="pfSwap" class="main" disabled style="margin-top:6px">이 사진으로 바꾸기</button></div>'+
     '<div style="display:flex;gap:12px;align-items:flex-start">'+(src?'<img src="'+src+'" style="width:180px;border:1px solid #ccc">':'')+
     '<div style="flex:1"><div class="muted" style="margin-bottom:8px">지금: '+esc(own.name)+' · '+esc(x.date)+' '+esc(x.time)+(x.worker?' · '+esc(x.worker):'')+'<br>사진 속 글자(날짜·이름)를 보고 맞게 고쳐 주세요. 고친 내용은 식사캠 시트 「사진수정기록」에 남습니다.</div>'+
     '<label>대상자 <select id="pfWho">'+names.map(function(n){return '<option'+(n===own.name?' selected':'')+'>'+esc(n)+'</option>';}).join('')+'</select></label><br>'+
@@ -1942,7 +1944,25 @@ function pbFix(id){
     '<label>시간 <input type="time" id="pfTime" value="'+esc(x.time)+'"></label>'+
     '<div id="pfMsg" class="muted" style="margin-top:8px"></div></div></div>',
     '<button id="pfDel" style="color:#B42318;border-color:#B42318">이 사진 지우기</button><span style="flex:1"></span><button id="pfSave" class="main">고친 대로 저장</button>');
-  var busy=function(b){$('pfSave').disabled=b;$('pfDel').disabled=b;};
+  var nw=null,busy=function(b){$('pfSave').disabled=b;$('pfDel').disabled=b;$('pfFile').disabled=b;$('pfSwap').disabled=b||!nw;};
+  $('pfFile').onchange=function(){
+    var f=this.files[0];nw=null;$('pfSwap').disabled=true;$('pfNew').innerHTML='';if(!f)return;
+    f.arrayBuffer().then(function(buf){
+      var c=exifTime(buf)||nameTime(f.name);nw=f;
+      $('pfNew').innerHTML='<div style="display:flex;gap:10px;align-items:center;margin-top:8px"><img src="'+URL.createObjectURL(f)+'" style="width:110px;height:110px;object-fit:contain;background:#f3f3f3"><div><label>찍은 시간 <input type="time" id="pfNT" value="'+(c&&c.date===x.date?c.time:'')+'"></label>'+
+        (!c?'<div style="color:#b25e00">찍은 날짜를 알 수 없습니다. 사진 속 날짜와 시간을 확인해 주세요.</div>':c.date!==x.date?'<div style="color:#B42318;font-weight:700">⚠ 이 사진은 '+c.date+'에 찍은 것입니다. '+x.date+' 사진이 맞는지 확인해 주세요.</div>':'')+'</div></div>';
+      $('pfSwap').disabled=false;
+    });
+  };
+  $('pfSwap').onclick=function(){
+    if(!nw)return;var t=$('pfNT').value;if(!t)return toast('사진 속 찍은 시간을 넣어 주세요.',true);
+    busy(true);$('pfMsg').textContent='새 사진을 올리는 중…';
+    // 새 사진을 먼저 올리고 나서 지금 사진을 지움 (중간에 끊겨도 사진이 없어지지 않게)
+    shrinkJpeg(nw).then(function(du){return api('사진올리기',S.token,own.name,x.date,t,du,(own.prov[x.date]&&own.prov[x.date].worker)||x.worker||'').then(function(u){S.pimg[u.id]=du;});})
+      .then(function(){$('pfMsg').textContent='전 사진을 지우는 중…';
+        return api('사진지우기',S.token,id).then(function(){after(own.name+' '+x.date+' 사진을 바꿨습니다.');},function(e){after('새 사진은 올렸지만 전 사진을 지우지 못했습니다: '+((e&&e.message)||e));});})
+      .catch(function(e){busy(false);$('pfMsg').textContent='';toast((e&&e.message)||e,true);});
+  };
   var after=function(msg){m.remove();toast(msg);S.pd=null;renderPb();};
   $('pfSave').onclick=function(){
     var nm=$('pfWho').value,d=$('pfDate').value,t=$('pfTime').value;
@@ -2061,7 +2081,7 @@ function pbUpload(name){
   var draw=function(){
     var p=person();
     $('puList').innerHTML=items.map(function(it,i){
-      var bad=!it.date?'날짜를 넣어 주세요':it.date<PB_UP_FROM?'12월 1일 이후 사진만 올릴 수 있습니다':p&&!p.prov[it.date]?'제공내역에 없는 날':p&&p.photos.some(function(x){return x.date===it.date;})?'이미 사진 있음 (새 사진이 그날 사진이 됨)':'';
+      var bad=!it.date?'날짜를 넣어 주세요':it.date<PB_UP_FROM?'12월 1일 이후 사진만 올릴 수 있습니다':it.shot&&it.shot!==it.date?'⚠ 이 사진은 '+it.shot+'에 찍은 것입니다. 날짜를 확인해 주세요':p&&!p.prov[it.date]?'제공내역에 없는 날':p&&p.photos.some(function(x){return x.date===it.date;})?'이미 사진 있음 (새 사진이 그날 사진이 됨)':'';
       return '<div style="display:flex;gap:8px;align-items:center;border-top:1px solid #eee;padding:6px 0"><img src="'+it.thumb+'" style="width:64px;height:64px;object-fit:cover">'+
         '<div style="flex:1;min-width:0"><div class="muted" style="font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(it.file.name)+(it.src?' · '+it.src:'')+'</div>'+
         '<input type="date" min="'+PB_UP_FROM+'" data-d="'+i+'" value="'+(it.date||'')+'"> <input type="time" data-t="'+i+'" value="'+(it.time||'')+'" style="width:110px"> <a data-rm="'+i+'">빼기</a>'+
@@ -2078,7 +2098,7 @@ function pbUpload(name){
     var fs=[].slice.call(this.files);this.value='';
     Promise.all(fs.map(function(f){return f.arrayBuffer().then(function(buf){
       var ex=exifTime(buf),nt=nameTime(f.name),c=ex||nt;
-      return {file:f,thumb:URL.createObjectURL(f),date:c?c.date:'',time:c?c.time:'',src:ex?'촬영 정보':nt?'파일 이름':'날짜 모름 — 직접 넣어 주세요'};});}))
+      return {file:f,thumb:URL.createObjectURL(f),shot:c?c.date:'',date:c?c.date:'',time:c?c.time:'',src:ex?'촬영 정보':nt?'파일 이름':'날짜 모름. 직접 넣어 주세요'};});}))
       .then(function(a){items=items.concat(a);items.sort(function(x,y){return (x.date+x.time)<(y.date+y.time)?-1:1;});draw();});
   };
   $('puGo').onclick=function(){
@@ -2544,6 +2564,7 @@ var Demo=(function(){
   Demo['사진고치기']=function(tk,id,nm,d,t){var hit=null;(Demo._pd||{people:[]}).people.forEach(function(p){p.photos=p.photos.filter(function(y){if(y.id===id){hit=y;return false;}return true;});});if(hit){hit.date=d;hit.time=t;(Demo._pd.people.filter(function(p){return p.name===nm;})[0]||{photos:[]}).photos.push(hit);}return {id:id,name:nm,date:d,time:t};};
   Demo['사진지우기']=function(tk,id){(Demo._pd||{people:[]}).people.forEach(function(p){p.photos=p.photos.filter(function(y){return y.id!==id;});});return {id:id,deleted:true};};
   Demo['사진올리기']=function(tk,name,date,time,du,w){return {id:'demo_up_'+name+'_'+date+'_'+Date.now(),file:date+'_'+(time||'0000').replace(':','')+'_'+name+'.jpg',date:date,time:time,worker:w};};
+  var fUp=Demo['사진올리기'];Demo['사진올리기']=function(tk,name,date,time,du,w){var u=fUp(tk,name,date,time,du,w);(Demo._pd||{people:[]}).people.forEach(function(p){if(p.name===name){p.photos=p.photos.filter(function(y){return y.date!==date;});p.photos.push({date:date,time:time,id:u.id,worker:w,n:1});p.photos.sort(function(a,b){return a.date<b.date?-1:1;});}});return u;};
   Demo['사진받기']=function(tk,ids){var o={};ids.forEach(function(id){var t=id.replace('demo_','').split('_');
     o[id]='data:image/svg+xml;charset=utf-8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600"><rect width="600" height="600" fill="#cfd8dc"/><circle cx="300" cy="260" r="120" fill="#fff"/><text x="30" y="520" font-size="40" fill="#fff" font-family="sans-serif">'+(t[1]||'')+'</text><text x="30" y="570" font-size="34" fill="#fff" font-family="sans-serif">'+(t[0]||'')+'</text></svg>');});return o;};
   Demo['월입력저장']=function(tk,ym,days,vers,zeros){var out={};Demo._zero=Demo._zero||{};Object.keys(days).forEach(function(d){out[d]=Demo['입력저장'](tk,d,days[d]);var z={};((zeros||{})[d]||[]).forEach(function(x){z[x.name]=x.worker;});Demo._zero[d]=z;});return {saved:out};};
