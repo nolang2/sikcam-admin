@@ -873,7 +873,7 @@ function addrModel(r,date,w,mode,cur){
   if(mode==='all'){
     r.groups.forEach(function(g){
       var rows=g.rows.map(function(x,i){var c=cellsOf(x,x.nc),ac=c.every(function(q){return !q.t||q.x;})&&c.some(function(q){return q.x;});
-        return {no:i+1,name:x.name,sex:x.sex,addr:x.addr,phone:x.phone,voucher:x.voucher,nc:x.nc,cells:c,cx:ac?1:0,cxw:ac?cxWhen(x.name,date):''};});
+        return {no:i+1,name:x.name,sex:x.sex,addr:x.addr,phone:x.phone,voucher:x.voucher,self:x.self,nc:x.nc,cells:c,cx:ac?1:0,cxw:ac?cxWhen(x.name,date):''};});
       out.push({worker:g.worker,rows:rows});
     });
   }else{
@@ -882,8 +882,8 @@ function addrModel(r,date,w,mode,cur){
       var no=0,rows=withCancelled(g.stops,g.cx,S.d.orders[g.w]).map(function(s){
         if(s.kind==='sea')return {no:++no,sea:1,name:s.name,list:s.list,cxj:jodoCx(date),cells:DN3.map(function(dn){var j=jodoDay(dn,ed,date);return {t:(j.d?String(j.d):'')+(j.n?(j.d?' · ':'')+'뉴 '+j.n:''),d:j.d,n:j.n,num:j.d};})};
         var t=s.o.t,x=by[t.name]||{name:t.name,sex:'',addr:t.addr,phone:'',days:t.days,voucher:0,nc:t.nc},nc=x.nc||t.nc;
-        if(s.kind==='cx')return {no:0,cx:1,cxw:cxWhen(t.name,date),name:x.name,sex:x.sex,addr:x.addr,phone:x.phone,voucher:x.voucher,nc:nc,cells:cellsOf(x,nc,true)};
-        return {no:++no,name:x.name,sex:x.sex,addr:x.addr,phone:x.phone,voucher:x.voucher,nc:nc,cells:cellsOf(x,nc),part:s.o.cx?s.o.left+'개 (취소 '+s.o.cx+')':''};
+        if(s.kind==='cx')return {no:0,cx:1,cxw:cxWhen(t.name,date),name:x.name,sex:x.sex,addr:x.addr,phone:x.phone,voucher:x.voucher,self:x.self,nc:nc,cells:cellsOf(x,nc,true)};
+        return {no:++no,name:x.name,sex:x.sex,addr:x.addr,phone:x.phone,voucher:x.voucher,self:x.self,nc:nc,cells:cellsOf(x,nc),part:s.o.cx?s.o.left+'개 (취소 '+s.o.cx+')':''};
       });
       out.push({worker:g.w,rows:rows});
     });
@@ -893,6 +893,10 @@ function addrModel(r,date,w,mode,cur){
   return {date:date,mode:mode,ed:ed,groups:out.filter(function(g){return g.rows.length;})};
 }
 var ADDR_TITLE='통합돌봄 식사GO지원 사업대상자';
+/* 카드 결제 금액(바우처 분, 1식): 자부담 있으면 식사단가 − 본인부담단가(8,800원), 없으면 식사단가(11,000원). 자부담은 식사GO 「대상자 명단」 */
+function cardAmt(x){if(!x.voucher)return null;if(x.self!==0&&x.self!==1&&x.self!=='0'&&x.self!=='1')return '';var u=+(S.d.cfg['식사단가']||11000)||11000,b=+(S.d.cfg['본인부담단가']||2200)||2200;return +x.self?u-b:u;}
+function won(n){return n===''||n==null?'':String(n).replace(/\B(?=(\d{3})+(?!\d))/g,',')+'원';}
+function amtCell(x){var a=cardAmt(x);return a==null?'':a===''?'<small>바우처</small>':won(a)+(+x.self?'<br><small>자부담</small>':'');}
 function addrHtml(M,unsaved){
   var ed=M.ed,mvn=moveNote(M.date);
   var th=function(dn){return '<th style="width:6%"'+(M.mode==='day'&&ed.indexOf(dn)>=0?' class="on"':'')+'>'+dn+'</th>';};
@@ -902,8 +906,8 @@ function addrHtml(M,unsaved){
       var cells=x.cells.map(function(c){return '<td'+(c.x?' class="x"':c.nc?' class="nc"':'')+'>'+esc(c.t)+'</td>';}).join('');
       if(x.sea)return '<tr><td>'+x.no+'</td><td colspan="4" class="l"><b>🚢 '+esc(x.name)+' 배에 싣기</b> · 조도 ('+x.list.map(function(o){return esc(o.t.name)+(o.t.nc?'(뉴)':'')+(o.left>1?' '+o.left+'개':'');}).join(', ')+')'+
         (x.cxj&&x.cxj.length?'\n<small>취소라 안 실음: '+x.cxj.map(function(t){return esc(t.name);}).join(', ')+'</small>':'')+'</td>'+cells+'<td></td></tr>';
-      if(x.cx)return '<tr class="cx"><td><span class="cxl">취소</span></td><td><b><s>'+esc(x.name)+'</s></b><br><span class="cxl">도시락 취소'+(x.cxw?'<br>'+esc(x.cxw):'')+'</span></td><td>'+esc(x.sex)+'</td><td class="l">'+esc(x.addr)+'</td><td class="ph">'+esc(x.phone)+'</td>'+cells+'<td>'+(x.voucher?'<small>바우처</small>':'')+'</td></tr>';
-      return '<tr><td>'+x.no+'</td><td><b>'+esc(x.name)+'</b>'+(x.part?'<br><small>'+esc(x.part)+'</small>':'')+'</td><td>'+esc(x.sex)+'</td><td class="l">'+esc(x.addr)+'</td><td class="ph">'+esc(x.phone)+'</td>'+cells+'<td>'+(x.voucher?'<small>바우처</small>':'')+'</td></tr>';}).join('');
+      if(x.cx)return '<tr class="cx"><td><span class="cxl">취소</span></td><td><b><s>'+esc(x.name)+'</s></b><br><span class="cxl">도시락 취소'+(x.cxw?'<br>'+esc(x.cxw):'')+'</span></td><td>'+esc(x.sex)+'</td><td class="l">'+esc(x.addr)+'</td><td class="ph">'+esc(x.phone)+'</td>'+cells+'<td>'+amtCell(x)+'</td></tr>';
+      return '<tr><td>'+x.no+'</td><td><b>'+esc(x.name)+'</b>'+(x.part?'<br><small>'+esc(x.part)+'</small>':'')+'</td><td>'+esc(x.sex)+'</td><td class="l">'+esc(x.addr)+'</td><td class="ph">'+esc(x.phone)+'</td>'+cells+'<td>'+amtCell(x)+'</td></tr>';}).join('');
     var totRow=function(lab,a){return '<tr class="tot"><td colspan="5">'+lab+'</td>'+a.map(function(v,k){return '<td'+on(k)+'>'+v+'</td>';}).join('')+'<td></td></tr>';};
     var sub=M.mode==='day'?esc(M.date)+' ('+dayName(M.date)+') 배달할 곳 · 배송 순서대로'+(unsaved?' · 화면에 보이는 순서 (아직 「순서 저장」 안 함)':'')+(mvn?' · '+esc(mvn):'')+(g.ncx?' · <b>회색 줄은 도시락 취소 — 가지 마세요</b>':'')
       :'담당 대상자 전체 · 배송 순서대로 · X = '+esc(weekDate(M.date,'월').slice(5))+'~'+esc(weekDate(M.date,'일').slice(5))+' 주 도시락 취소';
@@ -911,7 +915,7 @@ function addrHtml(M,unsaved){
       '<div class="sub">'+sub+'</div>'+
       '<table class="addr"><thead><tr><th style="width:6%">구분</th><th style="width:12%">성명</th><th style="width:6%">성별</th><th>주소</th><th style="width:16%">연락처</th>'+
       th('화')+th('목')+th('금')+'<th style="width:11%">카드 결제 금액</th></tr></thead><tbody>'+body+totRow('총계 (도시락)',g.tot.d)+totRow('뉴케어',g.tot.n)+'</tbody></table>'+
-      '<div class="foot">출력일 '+ymd(new Date())+' · 화·목·금: 받을 개수(조도 목요일은 금요일분까지 2개) · 뉴: 뉴케어(음료) · X: 도시락 취소 · 카드 결제 금액: 바우처 카드 결제 분은 받은 금액을 적어 주세요</div></div>';}).join('');
+      '<div class="foot">출력일 '+ymd(new Date())+' · 화·목·금: 받을 개수(조도 목요일은 금요일분까지 2개) · 뉴: 뉴케어(음료) · X: 도시락 취소 · 카드 결제 금액: 바우처 카드 1식 결제 금액(자부담 있으면 8,800원, 없으면 11,000원)</div></div>';}).join('');
 }
 function addrPrint(M,unsaved){
   var html=addrHtml(M,unsaved),pw=window.open('','_blank');
@@ -934,12 +938,13 @@ function addrXlsx(M){
       g.rows.forEach(function(x){
         var cv=x.cells.map(function(c){return c.num!=null&&!c.nc&&!x.sea?c.num:c.t;});
         if(x.sea)aoa.push([x.no,x.name+' 배에 싣기','','조도 '+x.list.map(function(o){return o.t.name+(o.t.nc?'(뉴)':'')+(o.left>1?' '+o.left+'개':'');}).join(', '),''].concat(x.cells.map(function(c){return c.n?c.t:(c.d||'');})).concat(['']));
-        else aoa.push([x.cx?'취소':x.no,x.name+(x.cx?' (도시락 취소'+(x.cxw?' '+x.cxw:'')+')':''),x.sex,x.addr,x.phone].concat(cv).concat([x.voucher?'바우처':'']));
+        else{var am=cardAmt(x);aoa.push([x.cx?'취소':x.no,x.name+(x.cx?' (도시락 취소'+(x.cxw?' '+x.cxw:'')+')':''),x.sex,x.addr,x.phone].concat(cv).concat([am==null?'':am===''?'바우처':am]));}
       });
       var n=aoa.length;aoa.push(['총계 (도시락)','','','',''].concat(g.tot.d).concat(['']));aoa.push(['뉴케어','','','',''].concat(g.tot.n).concat(['']));
       var ws=X.utils.aoa_to_sheet(aoa);
       ['F','G','H'].forEach(function(c,k){ws[c+(n+1)]={t:'n',v:g.tot.d[k],f:'SUM('+c+'3:'+c+n+')'};});
       ws['!merges']=[{s:{r:0,c:0},e:{r:0,c:8}},{s:{r:n,c:0},e:{r:n,c:4}},{s:{r:n+1,c:0},e:{r:n+1,c:4}}];
+      for(var ri=3;ri<=n;ri++){var ac=ws['I'+ri];if(ac&&ac.t==='n')ac.z='#,##0"원"';}
       ws['!cols']=[{wch:6},{wch:12},{wch:5},{wch:34},{wch:22},{wch:6},{wch:6},{wch:6},{wch:14}];
       var nm=(areaOf(g.worker)||g.worker||'담당 없음').replace(/[\\\/\?\*\[\]:]/g,'').slice(0,28)||'시트';if(used[nm])nm=(nm+' '+g.worker).slice(0,31);used[nm]=1;
       X.utils.book_append_sheet(wb,ws,nm);
@@ -2124,7 +2129,7 @@ var Demo=(function(){
     return {date:ymd(new Date()),groups:ws.map(function(x){var o=d.orders[x]||[],L=d.targets.filter(function(t){return t.worker===x;});
       L.sort(function(a,b){var ia=o.indexOf(a.name),ib=o.indexOf(b.name);ia=ia<0?1e6:ia;ib=ib<0?1e6:ib;return ia-ib||(a.name<b.name?-1:1);});
       return {worker:x,rows:L.map(function(t,i){var j=t.eup.indexOf('조도')>=0;return {no:i+1,name:t.name,sex:i%3?'여':'남',addr:t.addr,phone:'010-0000-00'+pad(i),eup:t.eup,
-        days:j?{'화':1,'목':2,'금':0}:t.days,voucher:i%5===1?1:0,nc:t.nc||0,saved:o.indexOf(t.name)>=0?1:0,sg:1};})};}).filter(function(g){return g.rows.length;})};};
+        days:j?{'화':1,'목':2,'금':0}:t.days,voucher:i%5===1||i%4===3?1:0,self:i%2,nc:t.nc||0,saved:o.indexOf(t.name)>=0?1:0,sg:1};})};}).filter(function(g){return g.rows.length;})};};
   var auto={on:false,start:'',check:'',last:'',recent:[]};
   var dsync={on:false,last:null,err:''};
   Demo['명단맞춤상태']=function(){return JSON.parse(JSON.stringify(dsync));};
