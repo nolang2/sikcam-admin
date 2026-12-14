@@ -1938,12 +1938,12 @@ function pagePeople(){
   $('main').innerHTML='<div class="ttl"><h3>대상자 관리</h3><span class="muted">원본: 식사GO 「대상자 명단」</span><span class="sp"></span><button class="main" id="pNew">+ 새 대상자</button></div>'+
     '<div class="tools"><input id="pFind" placeholder="이름·주소·읍면·연락처 검색" style="width:220px"> '+
     '<select id="pShow"><option value="on">이용 중</option><option value="end">종결</option><option value="">전체</option><option value="v">바우처 대상</option><option value="nc">뉴케어</option><option value="nw">배달담당 없음</option><option value="cam">식사캠 명단과 다름</option></select>'+
-    '<span class="sp"></span><span id="pCnt" class="muted"></span> <button id="pXlsx">📥 엑셀 받기</button></div><div id="pSync" class="sum" style="max-width:1000px;margin-bottom:8px">식사캠 명단 자동 맞춤: 확인 중…</div><div id="pTbl"><div class="empty">불러오는 중…</div></div>'+
+    '<span class="sp"></span><span id="pCnt" class="muted"></span> <button id="pVo">💳 최근 1개월 카드 결제로 바우처 표시</button> <button id="pXlsx">📥 엑셀 받기</button></div><div id="pSync" class="sum" style="max-width:1000px;margin-bottom:8px">식사캠 명단 자동 맞춤: 확인 중…</div><div id="pTbl"><div class="empty">불러오는 중…</div></div>'+
     '<div class="hint">· 저장하면 식사GO 「대상자 명단」에 바로 적히고, 식사캠 「대상자」 탭(배달 지도·식사캠 앱 명단)도 같이 맞춰집니다. 종결하면 식사캠 명단에서 빠집니다.<br>'+
     '· 자부담여부·읍면·번호·주간 횟수는 시트 수식이 채웁니다 (기초연금이면 자부담).<br>'+
     '· 「바우처」를 「예」로 두면 「도시락 입력」에서 카드결제가 기본으로 표시됩니다. 비워 두면 지난 기록을 따릅니다.<br>'+
     '· 「제공내역」에 기록이 있는 분은 이름을 바꿀 수 없습니다 (청구 기록과 이어지는 열쇠라서). 바꿔야 하면 시트에서 직접 고쳐 주세요.</div>';
-  $('pFind').oninput=renderPeople;$('pShow').onchange=renderPeople;$('pXlsx').onclick=peopleXlsx;
+  $('pFind').oninput=renderPeople;$('pShow').onchange=renderPeople;$('pXlsx').onclick=peopleXlsx;$('pVo').onclick=voucherFill;
   $('pNew').onclick=function(){personForm(null);};
   loadPeople();loadSync();
 }
@@ -1972,6 +1972,19 @@ function peopleRows(){
     if(q&&(p.name+' '+p.addr+' '+p.eup+' '+p.phone+' '+p.guard).indexOf(q)<0)return false;return true;
   }).sort(function(a,b){return a.name<b.name?-1:1;});
 }
+/* 최근 1개월 동안 바우처 카드로 결제한 분 → 대상자 명단 바우처 열에 1 (먼저 보여 주고 확인) */
+function voucherFill(){
+  call('바우처맞춤',S.token,false).then(function(r){
+    var h='<div class="muted">「제공내역」에서 <b>'+esc(r.from)+' ~ '+esc(r.to)+'</b> 사이 카드결제(1)가 있는 분: '+r.payers+'명</div>';
+    if(r.add.length)h+='<p>아래 <b>'+r.add.length+'명</b>을 식사GO 「대상자 명단」 바우처 열에 <b>1</b>로 표시합니다.</p><table class="list"><tr><th>성명</th><th>지금</th><th>1개월 카드 결제</th><th>마지막 결제일</th></tr>'+
+      r.add.map(function(x){return '<tr><td><b>'+esc(x.name)+'</b></td><td>'+esc(x.was)+'</td><td>'+x.n+'식</td><td>'+esc(x.last)+'</td></tr>';}).join('')+'</table>';
+    else h+='<p>새로 표시할 분이 없습니다. 카드 결제한 분은 모두 이미 바우처 「예」입니다.</p>';
+    if(r.stale.length)h+='<div class="hint" style="margin-top:10px">바우처 「예」인데 최근 1개월 카드 결제가 없는 분 '+r.stale.length+'명: '+r.stale.map(esc).join(', ')+'<br>(그대로 둡니다. 바우처가 끝났으면 대상자 관리에서 그분을 열어 고쳐 주세요.)</div>';
+    var m=modal('💳 최근 1개월 카드 결제로 바우처 표시','<div style="max-height:60vh;overflow:auto">'+h+'</div>','<button data-c>닫기</button>'+(r.add.length?' <button class="main" id="voGo">'+r.add.length+'명 바우처 1로 표시</button>':''));
+    m.querySelector('[data-c]').onclick=function(){m.remove();};
+    if($('voGo'))$('voGo').onclick=function(){this.disabled=true;call('바우처맞춤',S.token,true).then(function(x){m.remove();toast(x.applied+'명을 바우처 「예」(1)로 표시했습니다.');loadPeople();},function(){m.remove();});};
+  });
+}
 /* 대상자 관리 엑셀: 지금 화면의 검색·보기 그대로 */
 function peopleXlsx(){
   if(!S.pp||!S.pp.people){toast('아직 불러오는 중입니다.',true);return;}
@@ -1988,13 +2001,13 @@ function renderPeople(){
   var q=$('pFind').value.trim(),f=$('pShow').value,n=0;
   var on=r.people.filter(function(p){return !p.end;}).length;
   var rows=peopleRows();
-  var h='<table class="list pp"><tr><th>성명</th><th>생년월일</th><th>읍면</th><th>수급종류</th><th>요일</th><th>제공일</th><th>상태</th><th>배달담당</th><th>연락처</th><th>메모</th></tr>';
+  var h='<table class="list pp"><tr><th>성명</th><th>생년월일</th><th>읍면</th><th>수급종류</th><th>요일</th><th>제공일</th><th>상태</th><th>바우처</th><th>배달담당</th><th>연락처</th><th>메모</th></tr>';
   rows.forEach(function(p){n++;
     h+='<tr data-r="'+p.row+'" class="'+(p.end?'endr':'')+'"><td class="l"><b>'+esc(p.name)+'</b>'+ncTag(p)+(p.self?' <span class="tag">자부담</span>':'')+(p.voucher===1?' <span class="tag sea">바우처</span>':'')+
       (camDiff(p)?' <span class="tag no" title="식사캠 「대상자」 탭과 다름. 이 분을 열어 저장하면 맞춰집니다.">'+(p.end?'식사캠에 남음':'식사캠에 없음')+'</span>':'')+'</td>'+
       '<td>'+esc(p.birth)+(age(p.birth)!==''?' <small class="muted">('+age(p.birth)+')</small>':'')+'</td><td>'+esc(p.eup)+'</td><td>'+esc(p.kind)+'</td><td>'+daysTxt(p.days)+'</td>'+
       '<td>'+esc(p.start||p.startText||'')+'</td><td>'+(p.end?'<span class="tag no">종결</span> '+esc(p.endDate||''):'<span class="tag ok">이용 중</span>')+'</td>'+
-      '<td>'+esc(p.assign||'')+'</td><td>'+esc(p.phone)+'</td><td class="l muted" style="max-width:220px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+esc(p.memo||'')+'</td></tr>';});
+      '<td>'+(p.voucher===1?'<span class="tag sea">예</span>':p.voucher===0?'<span class="muted">아니오</span>':'<small class="muted" title="비어 있음: 지난 제공내역 기록을 따름">-</small>')+'</td><td>'+esc(p.assign||'')+'</td><td>'+esc(p.phone)+'</td><td class="l muted" style="max-width:220px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">'+esc(p.memo||'')+'</td></tr>';});
   var left=r.people.filter(function(p){return p.end&&p.inCam;}).length;
   $('pTbl').innerHTML=(left?'<div class="hint" style="margin-bottom:10px">식사캠 「대상자」 탭에 서비스 종결된 분 <b>'+left+'명</b>이 남아 있습니다. 사이트의 지도·관리에는 나오지 않지만 식사캠 앱 목록에는 남습니다. <button id="pEndClean">식사캠 명단에서 빼기</button></div>':'')+
     (rows.length?h+'</table>':'<div class="empty">해당하는 분이 없습니다.</div>');
@@ -2153,6 +2166,9 @@ var Demo=(function(){
         days:j?{'화':1,'목':2,'금':0}:t.days,voucher:i%5===1||i%4===3?1:0,self:i%2,nc:t.nc||0,saved:o.indexOf(t.name)>=0?1:0,sg:1};})};}).filter(function(g){return g.rows.length;})};};
   var auto={on:false,start:'',check:'',last:'',recent:[]};
   var dsync={on:false,last:null,err:''};
+  Demo['바우처맞춤']=function(tk,apply){var pp=Demo['대상자목록']().people.filter(function(p){return !p.end;}),add=pp.filter(function(p,i){return p.voucher!==1&&i%4===0;}).map(function(p){return {name:p.name,was:p.voucher===0?'아니오':'빈칸',n:5,last:'2026-12-11'};});
+    var r={from:'2026-11-14',to:'2026-12-14',add:add,stale:pp.filter(function(p){return p.voucher===1;}).slice(0,1).map(function(p){return p.name;}),payers:add.length+2,applied:0};
+    if(apply){add.forEach(function(x){Demo['대상자저장'](tk,Object.assign({},pp.filter(function(p){return p.name===x.name;})[0],{voucher:1}));});r.applied=add.length;}return r;};
   Demo['명단맞춤상태']=function(){return JSON.parse(JSON.stringify(dsync));};
   Demo['명단맞춤설정']=function(tk,on){dsync.on=!!on;if(on)return Demo['명단맞춤실행']();return Demo['명단맞춤상태']();};
   Demo['명단맞춤실행']=function(){dsync.last={at:ymd(new Date())+' 11:10:00',by:'관리자',added:[],fixed:['김OO'],gone:[],total:30};var x=Demo['명단맞춤상태']();x.run=dsync.last;return x;};
