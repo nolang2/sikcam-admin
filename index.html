@@ -1794,6 +1794,8 @@ function renderStats(){
 
 /* ---------- 사진 대지: 청구서에 붙이는 「N월 식사지원 서비스 사진 대지」 (A4 세로, 한 쪽 6장, 날짜순) ---------- */
 S.pimg={};S.pbx={};S.pbRun=0;
+/* 사진 올리기·사진 없는 날 알림 시작일 (11월은 이미 청구해서 제외) */
+var PB_UP_FROM='2026-12-01';
 function renderPb(){
   var f=S.st.from,t=S.st.to;
   if(!S.pd||S.pd.from!==f||S.pd.to!==t){
@@ -1878,7 +1880,7 @@ function pbModel(){
     var mw='',ds=want.slice().sort();
     for(var k=ds.length-1;k>=0&&!mw;k--)mw=(p.prov[ds[k]]&&p.prov[ds[k]].worker)||(pm[ds[k]]&&pm[ds[k]].worker)||'';
     var o={name:p.name,eup:p.eup,worker:mw,photos:[],missing:[],excl:[],extra:[]};
-    want.forEach(function(d){var x=pm[d];if(!x)o.missing.push(d);else if(S.pbx[x.id])o.excl.push(x);else o.photos.push(x);});
+    want.forEach(function(d){var x=pm[d];if(!x){if(d>=PB_UP_FROM)o.missing.push(d);}else if(S.pbx[x.id])o.excl.push(x);else o.photos.push(x);});
     p.photos.forEach(function(x){if(want.indexOf(x.date)<0)o.extra.push({d:x.date,why:r.zeros[p.name+'|'+x.date]?'배달안함':p.prov[x.date]?'카드':'제공내역에 없음'});});
     out.push(o);
   });
@@ -1967,16 +1969,16 @@ function pbUpload(name){
   var draw=function(){
     var p=person();
     $('puList').innerHTML=items.map(function(it,i){
-      var bad=!it.date?'날짜를 넣어 주세요':p&&!p.prov[it.date]?'제공내역에 없는 날':p&&p.photos.some(function(x){return x.date===it.date;})?'이미 사진 있음 (새 사진이 그날 사진이 됨)':'';
+      var bad=!it.date?'날짜를 넣어 주세요':it.date<PB_UP_FROM?'12월 1일 이후 사진만 올릴 수 있습니다':p&&!p.prov[it.date]?'제공내역에 없는 날':p&&p.photos.some(function(x){return x.date===it.date;})?'이미 사진 있음 (새 사진이 그날 사진이 됨)':'';
       return '<div style="display:flex;gap:8px;align-items:center;border-top:1px solid #eee;padding:6px 0"><img src="'+it.thumb+'" style="width:64px;height:64px;object-fit:cover">'+
         '<div style="flex:1;min-width:0"><div class="muted" style="font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(it.file.name)+(it.src?' · '+it.src:'')+'</div>'+
-        '<input type="date" data-d="'+i+'" value="'+(it.date||'')+'"> <input type="time" data-t="'+i+'" value="'+(it.time||'')+'" style="width:110px"> <a data-rm="'+i+'">빼기</a>'+
+        '<input type="date" min="'+PB_UP_FROM+'" data-d="'+i+'" value="'+(it.date||'')+'"> <input type="time" data-t="'+i+'" value="'+(it.time||'')+'" style="width:110px"> <a data-rm="'+i+'">빼기</a>'+
         (bad?'<div style="color:#b25e00;font-size:12px">'+bad+'</div>':'')+'</div></div>';
     }).join('');
     [].forEach.call($('puList').querySelectorAll('[data-d]'),function(x){x.onchange=function(){items[+x.getAttribute('data-d')].date=x.value;draw();};});
     [].forEach.call($('puList').querySelectorAll('[data-t]'),function(x){x.onchange=function(){items[+x.getAttribute('data-t')].time=x.value;};});
     [].forEach.call($('puList').querySelectorAll('[data-rm]'),function(x){x.onclick=function(){items.splice(+x.getAttribute('data-rm'),1);draw();};});
-    $('puGo').disabled=!p||!items.length||items.some(function(it){return !it.date;});
+    $('puGo').disabled=!p||!items.length||items.some(function(it){return !it.date||it.date<PB_UP_FROM;});
     $('puGo').textContent=items.length?items.length+'장 올리기':'올리기';
   };
   $('puWho').onchange=function(){showMiss();draw();};
