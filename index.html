@@ -216,6 +216,21 @@ table.addr td.x{background:#d0d0d0;font-weight:700}table.addr tr.cx td.x{backgro
 .form small{color:var(--sub);grid-column:2}
 .mvn{color:var(--sea);font-weight:700}
 table.list tr.off td{color:#999}
+/* 사진 대지 */
+.pbt{border:1.5pt solid #000;background:#dfe6f7;text-align:center;font-size:16pt;font-weight:700;padding:7px 0;margin:0 0 4mm;letter-spacing:1px}
+table.pbg{width:100%;border-collapse:collapse;table-layout:fixed}
+table.pbg th,table.pbg td{border:1px solid #000;padding:0;text-align:center}
+table.pbg th{background:#f1f3f7;width:18mm;font-size:13px;font-weight:700}
+table.pbg td.nm{height:9mm;font-size:14px;font-weight:700}
+table.pbg td.ph{height:75mm;position:relative;vertical-align:middle}
+table.pbg td.ph img{max-width:100%;max-height:73mm;display:block;margin:0 auto}
+table.pbg td.ph .ld{color:#999;font-size:12px}
+.pbx{position:absolute;right:3px;top:3px;background:rgba(255,255,255,.9);border:1px solid #c33;color:#c33;font-size:11px;padding:1px 6px;border-radius:3px;cursor:pointer}
+.pbc{position:absolute;left:3px;top:3px;background:rgba(0,0,0,.55);color:#fff;font-size:11px;padding:1px 5px;border-radius:3px}
+.pbn{font-size:9pt;margin-top:3mm;line-height:1.6}
+.pbinfo{width:100%;margin-top:6px;font-size:13px;line-height:1.7}
+.pbinfo .w{color:#b25e00}
+.pbinfo a{cursor:pointer;color:var(--teal);text-decoration:underline}
 .tabs{display:flex;gap:2px;margin:6px 0 0;border-bottom:2px solid var(--top)}
 .tabs button{border-radius:3px 3px 0 0;border-bottom:none}
 .tabs button.on{background:var(--top);color:#fff;border-color:var(--top)}
@@ -226,6 +241,7 @@ table.list tr.off td{color:#999}
   #printArea{position:absolute;left:0;top:0;right:0;width:100%;background:#fff;padding:0;overflow:visible}
   .page,.page.port{box-shadow:none;margin:0;padding:0;width:auto;min-height:0;page-break-after:always}
   .page:last-child{page-break-after:auto}
+  .pbx,.pbc{display:none!important}
 }
 body.portrait-print{}
 @media (max-width:820px){
@@ -1663,8 +1679,8 @@ function pageStats(){
   if(!S.st.from){S.st.from=ym+'-01';S.st.to=ym+'-'+pad(last);}
   $('main').innerHTML='<div class="ttl"><h3>실적·청구</h3><span class="sp"></span>'+
     '<input type="month" id="tMonth" value="'+ym+'"> <input type="date" id="tFrom" value="'+S.st.from+'"> ~ <input type="date" id="tTo" value="'+S.st.to+'"> <button class="main" id="tLoad">불러오기</button></div>'+
-    '<div class="tabs" id="tTabs"><button data-t="m">월별 실적</button><button data-t="b">청구세부내역서</button><button data-t="c">개인별 청구서</button><button data-t="r">개인별 영수증 (자부담)</button><button data-t="k">카드 결제 목록</button></div>'+
-    '<div class="tools" id="tTools"></div><div id="printArea"></div>';
+    '<div class="tabs" id="tTabs"><button data-t="m">월별 실적</button><button data-t="b">청구세부내역서</button><button data-t="c">개인별 청구서</button><button data-t="r">개인별 영수증 (자부담)</button><button data-t="k">카드 결제 목록</button><button data-t="p">사진 대지</button></div>'+
+    '<div class="tools" id="tTools" style="flex-wrap:wrap"></div><div id="printArea"></div>';
   $('tMonth').onchange=function(){var v=this.value;if(!v)return;var q=v.split('-'),l=new Date(+q[0],+q[1],0).getDate();S.st.ym=v;S.st.from=v+'-01';S.st.to=v+'-'+pad(l);$('tFrom').value=S.st.from;$('tTo').value=S.st.to;loadStats();};
   $('tFrom').onchange=function(){S.st.from=this.value;};$('tTo').onchange=function(){S.st.to=this.value;};
   $('tLoad').onclick=loadStats;
@@ -1673,6 +1689,7 @@ function pageStats(){
 }
 function loadStats(){
   var f=S.st.from,t=S.st.to;if(!f||!t||f>t){toast('기간을 확인해 주세요.',true);return;}
+  S.pd=null;
   call('실적',S.token,f,t).then(function(r){S.sd=r;if(S.page==='stats')renderStats();});
 }
 function statsCalc(){
@@ -1687,6 +1704,7 @@ function statsCalc(){
 }
 function renderStats(){
   [].forEach.call($('tTabs').querySelectorAll('button'),function(b){b.classList.toggle('on',b.getAttribute('data-t')===S.st.tab);});
+  if(S.st.tab==='p'){renderPb();return;}
   var r=S.sd;if(!r){$('printArea').innerHTML='';return;}
   var T=statsCalc(),c=r.cfg,tab=S.st.tab,per=dotDate(r.from)+' ~ '+dotDate(r.to),title=esc(c['청구서제목']||'식사GO 서비스'),html='';
   var pp=r.people,tools='<span class="muted">'+per+'</span><span class="sp"></span>';
@@ -1772,6 +1790,118 @@ function renderStats(){
   $('printArea').innerHTML=html;
   var st=document.getElementById('pgSize');if(!st){st=document.createElement('style');st.id='pgSize';document.head.appendChild(st);}
   st.textContent='@media print{@page{size:A4 '+(landscape?'landscape':'portrait')+';margin:10mm}}';
+}
+
+/* ---------- 사진 대지: 청구서에 붙이는 「N월 식사지원 서비스 사진 대지」 (A4 세로, 한 쪽 6장, 날짜순) ---------- */
+S.pimg={};S.pbx={};S.pbRun=0;
+function renderPb(){
+  var f=S.st.from,t=S.st.to;
+  if(!S.pd||S.pd.from!==f||S.pd.to!==t){
+    $('tTools').innerHTML='<span class="muted">사진을 찾는 중…</span>';$('printArea').innerHTML='';
+    call('사진대지',S.token,f,t).then(function(r){S.pd=r;if(S.page==='stats'&&S.st.tab==='p')renderPb();});
+    return;
+  }
+  var r=S.pd,sc=S.st.pscope||'gun',eups={},all=pbModel(true);
+  all.forEach(function(p){if(p.eup)eups[p.eup]=1;});
+  var list=all.filter(function(p){return (!S.st.peup||p.eup===S.st.peup)&&(!S.st.who||p.name===S.st.who);});
+  var who=all.filter(function(p){return !S.st.peup||p.eup===S.st.peup;});
+  var nPh=0,miss=0;list.forEach(function(p){nPh+=p.photos.length;miss+=p.missing.length;});
+  var per=dotDate(r.from)+' ~ '+dotDate(r.to);
+  var tools='<span class="muted">'+per+'</span> '+
+    '<select id="pbScope"><option value="gun"'+(sc==='gun'?' selected':'')+'>진도군 청구분 (카드 결제 제외)</option><option value="all"'+(sc==='all'?' selected':'')+'>제공내역 전체 (카드 포함)</option><option value="photo"'+(sc==='photo'?' selected':'')+'>사진 있는 날 전부</option></select> '+
+    '<select id="pbEup"><option value="">읍면 전체</option>'+Object.keys(eups).sort().map(function(e){return '<option'+(e===S.st.peup?' selected':'')+'>'+esc(e)+'</option>';}).join('')+'</select> '+
+    '<select id="tWho"><option value="">대상자 전체 '+who.length+'명</option>'+who.map(function(p){return '<option'+(p.name===S.st.who?' selected':'')+'>'+esc(p.name)+'</option>';}).join('')+'</select>'+
+    '<span class="sp"></span><span class="muted" id="pbProg"></span> <button class="main" id="tPrint">🖨 출력</button>';
+  var info='<div class="pbinfo">'+list.length+'명 · 사진 '+nPh+'장'+(miss?' · <b class="w">사진 없는 날 '+miss+'일</b>':'')+
+    ' <span class="muted">— 한 사람이 같은 날 여러 장 찍었으면 그날 마지막 사진을 씁니다. 잘못 찍은 사진은 사진 위 「빼기」를 누르세요.</span>';
+  var warn=[];
+  list.forEach(function(p){
+    var w=[];
+    if(p.missing.length)w.push('사진 없음 '+p.missing.map(function(d){return d.slice(5);}).join(', '));
+    var ex=p.extra.filter(function(x){return x.why==='제공내역에 없음';});
+    if(ex.length)w.push('제공내역에 없는 사진 '+ex.map(function(x){return x.d.slice(5);}).join(', ')+' (넣지 않음)');
+    if(p.excl.length)w.push('뺀 사진 '+p.excl.map(function(x){return '<a data-ux="'+x.id+'">'+x.date.slice(5)+' 되돌리기</a>';}).join(', '));
+    if(w.length)warn.push('<b>'+esc(p.name)+'</b>: '+w.join(' · '));
+  });
+  if(warn.length)info+='<div class="w" style="max-height:150px;overflow:auto">'+warn.join('<br>')+'</div>';
+  info+='</div>';
+  $('tTools').innerHTML=tools+info;
+  $('pbScope').onchange=function(){S.st.pscope=this.value;renderPb();};
+  $('pbEup').onchange=function(){S.st.peup=this.value;S.st.who='';renderPb();};
+  $('tWho').onchange=function(){S.st.who=this.value;renderPb();};
+  [].forEach.call($('tTools').querySelectorAll('[data-ux]'),function(a){a.onclick=function(){delete S.pbx[a.getAttribute('data-ux')];renderPb();};});
+  $('tPrint').onclick=function(){
+    var left=document.querySelectorAll('#printArea img[data-id]:not([src])').length;
+    if(left){toast('사진을 다 불러온 뒤 출력해 주세요. (남은 사진 '+left+'장)',true);return;}
+    window.print();
+  };
+  var ttl=pbTitle(r.from,r.to),html='';
+  list.forEach(function(p){
+    if(!p.photos.length)return;
+    for(var i=0;i<p.photos.length;i+=6){
+      var ch=p.photos.slice(i,i+6),last=i+6>=p.photos.length;
+      html+='<div class="page port">'+(i===0?'<div class="pbt">'+ttl+'</div>':'')+
+        '<table class="pbg"><tr><th>대상자명</th><td class="nm" colspan="2">'+esc(p.name)+'</td></tr>';
+      for(var j=0;j<ch.length;j+=2){
+        html+='<tr>'+(j===0?'<th rowspan="'+Math.ceil(ch.length/2)+'">사진</th>':'')+pbCell(ch[j])+pbCell(ch[j+1])+'</tr>';
+      }
+      html+='</table>'+(last?'<div class="pbn">※ 사진은 반드시 날짜/시간이 적힌 타임스탬프 카메라로 촬영<br>※ 사진은 날짜순으로 정리해서 제출</div>':'')+'</div>';
+    }
+  });
+  if(!html)html='<div class="empty" style="background:#fff">이 기간'+(S.st.who?' '+esc(S.st.who)+' 님의':'')+' 사진이 없습니다.</div>';
+  $('printArea').innerHTML=html;
+  [].forEach.call($('printArea').querySelectorAll('[data-x]'),function(b){b.onclick=function(){S.pbx[b.getAttribute('data-x')]=1;renderPb();};});
+  var st=document.getElementById('pgSize');if(!st){st=document.createElement('style');st.id='pgSize';document.head.appendChild(st);}
+  st.textContent='@media print{@page{size:A4 portrait;margin:10mm}}';
+  pbLoad();
+}
+function pbTitle(f,t){var a=+f.slice(5,7),b=+t.slice(5,7);return (a===b?a:a+'~'+b)+'월 식사지원 서비스 사진 대지';}
+function pbCell(x){
+  if(!x)return '<td class="ph"></td>';
+  var src=S.pimg[x.id];
+  return '<td class="ph"><span class="pbc">'+esc(x.date.slice(5))+' ('+dayName(x.date)+') '+esc(x.time)+'</span><span class="pbx" data-x="'+x.id+'">빼기</span>'+
+    (src?'<img data-id="'+x.id+'" src="'+src+'">':src===''?'<span class="ld">사진을 못 불러왔습니다</span>':'<img data-id="'+x.id+'" alt=""><span class="ld">불러오는 중…</span>')+'</td>';
+}
+/** 화면 조건대로 사람별 사진 목록 */
+function pbModel(){
+  var r=S.pd,sc=S.st.pscope||'gun',out=[];
+  r.people.forEach(function(p){
+    var pm={};p.photos.forEach(function(x){pm[x.date]=x;});
+    var want=sc==='photo'?p.photos.map(function(x){return x.date;}).filter(function(d){return !r.zeros[p.name+'|'+d];})
+      :Object.keys(p.prov).filter(function(d){return sc==='all'||!p.prov[d].card;}).sort();
+    if(!want.length)return;
+    var o={name:p.name,eup:p.eup,photos:[],missing:[],excl:[],extra:[]};
+    want.forEach(function(d){var x=pm[d];if(!x)o.missing.push(d);else if(S.pbx[x.id])o.excl.push(x);else o.photos.push(x);});
+    p.photos.forEach(function(x){if(want.indexOf(x.date)<0)o.extra.push({d:x.date,why:r.zeros[p.name+'|'+x.date]?'배달안함':p.prov[x.date]?'카드':'제공내역에 없음'});});
+    out.push(o);
+  });
+  out.sort(function(a,b){return (a.eup||'힣')<(b.eup||'힣')?-1:(a.eup||'힣')>(b.eup||'힣')?1:a.name<b.name?-1:1;});
+  return out;
+}
+/** 화면에 보이는 사진을 6장씩 서버에서 받아 채움 */
+function pbLoad(){
+  var run=++S.pbRun,need=[];
+  [].forEach.call(document.querySelectorAll('#printArea img[data-id]:not([src])'),function(im){var id=im.getAttribute('data-id');if(need.indexOf(id)<0)need.push(id);});
+  var total=need.length;
+  var step=function(){
+    if(run!==S.pbRun||S.page!=='stats'||S.st.tab!=='p')return;
+    var prog=$('pbProg');
+    if(!need.length){if(prog)prog.textContent=total?'사진 '+total+'장 불러옴':'';return;}
+    if(prog)prog.textContent='사진 불러오는 중 '+(total-need.length)+'/'+total;
+    var b=need.splice(0,6);
+    api('사진받기',S.token,b).then(function(m){
+      b.forEach(function(id){
+        S.pimg[id]=m[id]||'';
+        [].forEach.call(document.querySelectorAll('#printArea img[data-id="'+id+'"]'),function(im){
+          var ld=im.nextSibling;
+          if(m[id]){im.src=m[id];if(ld&&ld.className==='ld')ld.remove();}
+          else{if(ld&&ld.className==='ld')ld.textContent='사진을 못 불러왔습니다';im.remove();}
+        });
+      });
+      step();
+    },function(e){toast((e&&e.message)||'사진을 못 불러왔습니다.',true);});
+  };
+  step();
 }
 
 /* =========================================================
@@ -2200,6 +2330,18 @@ var Demo=(function(){
       if(r.manual&&Object.keys(r.manual).length)manual[ds]=r.manual;if(r.holds&&Object.keys(r.holds).length)holds2[ds]=r.holds;
       d.setDate(d.getDate()+1);}
     return {ym:ym,rows:rows,vers:vers,people:people,last:last,workers:ws,photos:photos,assign:{},manual:manual,holds:holds2,holdPending:holds.filter(function(h){return h.state==='보류';}).length,zeros:JSON.parse(JSON.stringify(Demo._zero||{}))};};
+  Demo['사진대지']=function(tk,from,to){
+    var r=Demo['실적'](tk,from,to),people=[];
+    (r.people||[]).forEach(function(p,i){
+      var prov={},photos=[];
+      (p.datesAll||[]).forEach(function(d){prov[d]={n:1,card:(p.datesGun||[]).indexOf(d)<0?1:0};if((i+d.length+(+d.slice(8)))%9!==0)photos.push({date:d,time:'1'+(i%5)+':'+pad(+d.slice(8)%60),id:'demo_'+p.name+'_'+d,worker:'김배달',n:1});});
+      if(i===2)photos.push({date:to,time:'15:00',id:'demo_'+p.name+'_x',worker:'김배달',n:1});
+      people.push({name:p.name,eup:p.eup||'진도읍',photos:photos,prov:prov});
+    });
+    return {from:from,to:to,people:people,zeros:{}};
+  };
+  Demo['사진받기']=function(tk,ids){var o={};ids.forEach(function(id){var t=id.replace('demo_','').split('_');
+    o[id]='data:image/svg+xml;charset=utf-8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600"><rect width="600" height="600" fill="#cfd8dc"/><circle cx="300" cy="260" r="120" fill="#fff"/><text x="30" y="520" font-size="40" fill="#fff" font-family="sans-serif">'+(t[1]||'')+'</text><text x="30" y="570" font-size="34" fill="#fff" font-family="sans-serif">'+(t[0]||'')+'</text></svg>');});return o;};
   Demo['월입력저장']=function(tk,ym,days,vers,zeros){var out={};Demo._zero=Demo._zero||{};Object.keys(days).forEach(function(d){out[d]=Demo['입력저장'](tk,d,days[d]);var z={};((zeros||{})[d]||[]).forEach(function(x){z[x.name]=x.worker;});Demo._zero[d]=z;});return {saved:out};};
 })();
 
