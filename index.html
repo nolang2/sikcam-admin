@@ -1801,14 +1801,15 @@ function renderPb(){
     call('사진대지',S.token,f,t).then(function(r){S.pd=r;if(S.page==='stats'&&S.st.tab==='p')renderPb();});
     return;
   }
-  var r=S.pd,sc=S.st.pscope||'gun',eups={},all=pbModel(true);
-  all.forEach(function(p){if(p.eup)eups[p.eup]=1;});
-  var list=all.filter(function(p){return (!S.st.peup||p.eup===S.st.peup)&&(!S.st.who||p.name===S.st.who);});
-  var who=all.filter(function(p){return !S.st.peup||p.eup===S.st.peup;});
+  var r=S.pd,sc=S.st.pscope||'gun',eups={},wks={},all=pbModel(true);
+  all.forEach(function(p){if(p.eup)eups[p.eup]=1;if(p.worker)wks[p.worker]=(wks[p.worker]||0)+1;});
+  var who=all.filter(function(p){return (!S.st.peup||p.eup===S.st.peup)&&(!S.st.pwk||p.worker===S.st.pwk);});
+  var list=who.filter(function(p){return !S.st.who||p.name===S.st.who;});
   var nPh=0,miss=0;list.forEach(function(p){nPh+=p.photos.length;miss+=p.missing.length;});
   var per=dotDate(r.from)+' ~ '+dotDate(r.to);
   var tools='<span class="muted">'+per+'</span> '+
     '<select id="pbScope"><option value="gun"'+(sc==='gun'?' selected':'')+'>진도군 청구분 (카드 결제 제외)</option><option value="all"'+(sc==='all'?' selected':'')+'>제공내역 전체 (카드 포함)</option><option value="photo"'+(sc==='photo'?' selected':'')+'>사진 있는 날 전부</option></select> '+
+    '<select id="pbWk"><option value="">배달인력 전체</option>'+Object.keys(wks).sort().map(function(w){return '<option value="'+esc(w)+'"'+(w===S.st.pwk?' selected':'')+'>'+esc(w)+' ('+wks[w]+'명)</option>';}).join('')+'</select> '+
     '<select id="pbEup"><option value="">읍면 전체</option>'+Object.keys(eups).sort().map(function(e){return '<option'+(e===S.st.peup?' selected':'')+'>'+esc(e)+'</option>';}).join('')+'</select> '+
     '<select id="tWho"><option value="">대상자 전체 '+who.length+'명</option>'+who.map(function(p){return '<option'+(p.name===S.st.who?' selected':'')+'>'+esc(p.name)+'</option>';}).join('')+'</select>'+
     '<span class="sp"></span><span class="muted" id="pbProg"></span> <button class="main" id="tPrint">🖨 출력</button>';
@@ -1828,6 +1829,7 @@ function renderPb(){
   $('tTools').innerHTML=tools+info;
   $('pbScope').onchange=function(){S.st.pscope=this.value;renderPb();};
   $('pbEup').onchange=function(){S.st.peup=this.value;S.st.who='';renderPb();};
+  $('pbWk').onchange=function(){S.st.pwk=this.value;S.st.who='';renderPb();};
   $('tWho').onchange=function(){S.st.who=this.value;renderPb();};
   [].forEach.call($('tTools').querySelectorAll('[data-ux]'),function(a){a.onclick=function(){delete S.pbx[a.getAttribute('data-ux')];renderPb();};});
   $('tPrint').onclick=function(){
@@ -1870,7 +1872,9 @@ function pbModel(){
     var want=sc==='photo'?p.photos.map(function(x){return x.date;}).filter(function(d){return !r.zeros[p.name+'|'+d];})
       :Object.keys(p.prov).filter(function(d){return sc==='all'||!p.prov[d].card;}).sort();
     if(!want.length)return;
-    var o={name:p.name,eup:p.eup,photos:[],missing:[],excl:[],extra:[]};
+    var wc={};want.forEach(function(d){var w=(p.prov[d]&&p.prov[d].worker)||(pm[d]&&pm[d].worker)||'';if(w)wc[w]=(wc[w]||0)+1;});
+    var mw=Object.keys(wc).sort(function(a,b){return wc[b]-wc[a];})[0]||'';
+    var o={name:p.name,eup:p.eup,worker:mw,photos:[],missing:[],excl:[],extra:[]};
     want.forEach(function(d){var x=pm[d];if(!x)o.missing.push(d);else if(S.pbx[x.id])o.excl.push(x);else o.photos.push(x);});
     p.photos.forEach(function(x){if(want.indexOf(x.date)<0)o.extra.push({d:x.date,why:r.zeros[p.name+'|'+x.date]?'배달안함':p.prov[x.date]?'카드':'제공내역에 없음'});});
     out.push(o);
@@ -2334,7 +2338,7 @@ var Demo=(function(){
     var r=Demo['실적'](tk,from,to),people=[];
     (r.people||[]).forEach(function(p,i){
       var prov={},photos=[];
-      (p.datesAll||[]).forEach(function(d){prov[d]={n:1,card:(p.datesGun||[]).indexOf(d)<0?1:0};if((i+d.length+(+d.slice(8)))%9!==0)photos.push({date:d,time:'1'+(i%5)+':'+pad(+d.slice(8)%60),id:'demo_'+p.name+'_'+d,worker:'김배달',n:1});});
+      (p.datesAll||[]).forEach(function(d){prov[d]={n:1,card:(p.datesGun||[]).indexOf(d)<0?1:0,worker:['김배달','이배달','박배달'][i%3]};if((i+d.length+(+d.slice(8)))%9!==0)photos.push({date:d,time:'1'+(i%5)+':'+pad(+d.slice(8)%60),id:'demo_'+p.name+'_'+d,worker:'김배달',n:1});});
       if(i===2)photos.push({date:to,time:'15:00',id:'demo_'+p.name+'_x',worker:'김배달',n:1});
       people.push({name:p.name,eup:p.eup||'진도읍',photos:photos,prov:prov});
     });
