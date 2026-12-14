@@ -244,6 +244,7 @@ table.pbg td.ph{height:75mm;position:relative;vertical-align:middle}
 table.pbg td.ph img{max-width:100%;max-height:73mm;display:block;margin:0 auto}
 table.pbg td.ph .ld{color:#999;font-size:12px}
 .pbx{position:absolute;right:3px;top:3px;background:rgba(255,255,255,.9);border:1px solid #c33;color:#c33;font-size:11px;padding:1px 6px;border-radius:3px;cursor:pointer}
+.pbe{position:absolute;right:46px;top:3px;background:rgba(255,255,255,.9);border:1px solid #0369A1;color:#0369A1;font-size:11px;padding:1px 6px;border-radius:3px;cursor:pointer}
 .pbc{position:absolute;left:3px;top:3px;background:rgba(0,0,0,.55);color:#fff;font-size:11px;padding:1px 5px;border-radius:3px}
 .pbn{font-size:9pt;margin-top:3mm;line-height:1.6}
 .pbinfo{width:100%;margin-top:6px;font-size:13px;line-height:1.7}
@@ -259,7 +260,7 @@ table.pbg td.ph .ld{color:#999;font-size:12px}
   #printArea{position:absolute;left:0;top:0;right:0;width:100%;background:#fff;padding:0;overflow:visible}
   .page,.page.port{box-shadow:none;margin:0;padding:0;width:auto;min-height:0;page-break-after:always}
   .page:last-child{page-break-after:auto}
-  .pbx,.pbc{display:none!important}
+  .pbx,.pbc,.pbe{display:none!important}
 }
 body.portrait-print{}
 @media (max-width:820px){
@@ -1914,6 +1915,7 @@ function renderPb(){
   if(!html)html='<div class="empty" style="background:#fff">이 기간'+(S.st.who?' '+esc(S.st.who)+' 님의':'')+' 사진이 없습니다.</div>';
   $('printArea').innerHTML=html;
   [].forEach.call($('printArea').querySelectorAll('[data-x]'),function(b){b.onclick=function(){S.pbx[b.getAttribute('data-x')]=1;renderPb();};});
+  [].forEach.call($('printArea').querySelectorAll('[data-e]'),function(b){b.onclick=function(){pbFix(b.getAttribute('data-e'));};});
   var st=document.getElementById('pgSize');if(!st){st=document.createElement('style');st.id='pgSize';document.head.appendChild(st);}
   st.textContent='@media print{@page{size:A4 portrait;margin:10mm}}';
   pbLoad();
@@ -1922,8 +1924,41 @@ function pbTitle(f,t){var a=+f.slice(5,7),b=+t.slice(5,7);return (a===b?a:a+'~'+
 function pbCell(x){
   if(!x)return '<td class="ph"></td>';
   var src=S.pimg[x.id];
-  return '<td class="ph"><span class="pbc">'+esc(x.date.slice(5))+' ('+dayName(x.date)+') '+esc(x.time)+'</span><span class="pbx" data-x="'+x.id+'">빼기</span>'+
+  return '<td class="ph"><span class="pbc">'+esc(x.date.slice(5))+' ('+dayName(x.date)+') '+esc(x.time)+'</span><span class="pbe" data-e="'+x.id+'" title="잘못 올린 사진의 대상자·날짜를 고치거나 지웁니다">고치기</span><span class="pbx" data-x="'+x.id+'" title="이번 출력에서만 뺍니다">빼기</span>'+
     (src?'<img data-id="'+x.id+'" src="'+src+'">':src===''?'<span class="ld">사진을 못 불러왔습니다</span>':'<img data-id="'+x.id+'" alt=""><span class="ld">불러오는 중…</span>')+'</td>';
+}
+/** 잘못 올린 사진 고치기: 「배달기록」 줄의 대상자·날짜·시간을 바꾸거나 줄을 지움 (서버 사진고치기·사진지우기) */
+function pbFix(id){
+  var r=S.pd,own=null,x=null;
+  r.people.forEach(function(p){p.photos.forEach(function(y){if(y.id===id){own=p;x=y;}});});
+  if(!x)return toast('사진을 찾지 못했습니다. 다시 불러와 주세요.',true);
+  var names=r.people.map(function(p){return p.name;}).sort();
+  var src=S.pimg[id];
+  var m=modal('사진 고치기',
+    '<div style="display:flex;gap:12px;align-items:flex-start">'+(src?'<img src="'+src+'" style="width:180px;border:1px solid #ccc">':'')+
+    '<div style="flex:1"><div class="muted" style="margin-bottom:8px">지금: '+esc(own.name)+' · '+esc(x.date)+' '+esc(x.time)+(x.worker?' · '+esc(x.worker):'')+'<br>사진 속 글자(날짜·이름)를 보고 맞게 고쳐 주세요. 고친 내용은 식사캠 시트 「사진수정기록」에 남습니다.</div>'+
+    '<label>대상자 <select id="pfWho">'+names.map(function(n){return '<option'+(n===own.name?' selected':'')+'>'+esc(n)+'</option>';}).join('')+'</select></label><br>'+
+    '<label>날짜 <input type="date" id="pfDate" min="'+PB_UP_FROM+'" value="'+esc(x.date)+'"></label> '+
+    '<label>시간 <input type="time" id="pfTime" value="'+esc(x.time)+'"></label>'+
+    '<div id="pfMsg" class="muted" style="margin-top:8px"></div></div></div>',
+    '<button id="pfDel" style="color:#B42318;border-color:#B42318">이 사진 지우기</button><span style="flex:1"></span><button id="pfSave" class="main">고친 대로 저장</button>');
+  var busy=function(b){$('pfSave').disabled=b;$('pfDel').disabled=b;};
+  var after=function(msg){m.remove();toast(msg);S.pd=null;renderPb();};
+  $('pfSave').onclick=function(){
+    var nm=$('pfWho').value,d=$('pfDate').value,t=$('pfTime').value;
+    if(!d)return toast('날짜를 골라 주세요.',true);
+    if(nm===own.name&&d===x.date&&t===x.time)return toast('바뀐 것이 없습니다.',true);
+    busy(true);$('pfMsg').textContent='저장하는 중…';
+    api('사진고치기',S.token,id,nm,d,t).then(function(){after('사진을 '+nm+' '+d+' '+t+'(으)로 고쳤습니다.');})
+      .catch(function(e){busy(false);$('pfMsg').textContent='';toast((e&&e.message)||e,true);});
+  };
+  var armed=false;
+  $('pfDel').onclick=function(){
+    if(!armed){armed=true;this.textContent='한 번 더 누르면 지웁니다';$('pfMsg').textContent='「배달기록」 줄을 지우고 드라이브 사진은 휴지통으로 보냅니다(30일 안에 드라이브에서 되살릴 수 있음).';return;}
+    busy(true);$('pfMsg').textContent='지우는 중…';
+    api('사진지우기',S.token,id).then(function(){after('사진을 지웠습니다.');})
+      .catch(function(e){busy(false);toast((e&&e.message)||e,true);});
+  };
 }
 /** 화면 조건대로 사람별 사진 목록 */
 function pbModel(){
@@ -2496,6 +2531,7 @@ var Demo=(function(){
       d.setDate(d.getDate()+1);}
     return {ym:ym,rows:rows,vers:vers,people:people,last:last,workers:ws,photos:photos,assign:{},manual:manual,holds:holds2,holdPending:holds.filter(function(h){return h.state==='보류';}).length,zeros:JSON.parse(JSON.stringify(Demo._zero||{}))};};
   Demo['사진대지']=function(tk,from,to){
+    if(Demo._pd&&Demo._pd.from===from&&Demo._pd.to===to)return JSON.parse(JSON.stringify(Demo._pd));
     var r=Demo['실적'](tk,from,to),people=[];
     (r.people||[]).forEach(function(p,i){
       var prov={},photos=[];
@@ -2503,8 +2539,10 @@ var Demo=(function(){
       if(i===2)photos.push({date:to,time:'15:00',id:'demo_'+p.name+'_x',worker:'김배달',n:1});
       people.push({name:p.name,eup:p.eup||'진도읍',photos:photos,prov:prov});
     });
-    return {from:from,to:to,people:people,zeros:{}};
+    Demo._pd={from:from,to:to,people:people,zeros:{}};return JSON.parse(JSON.stringify(Demo._pd));
   };
+  Demo['사진고치기']=function(tk,id,nm,d,t){var hit=null;(Demo._pd||{people:[]}).people.forEach(function(p){p.photos=p.photos.filter(function(y){if(y.id===id){hit=y;return false;}return true;});});if(hit){hit.date=d;hit.time=t;(Demo._pd.people.filter(function(p){return p.name===nm;})[0]||{photos:[]}).photos.push(hit);}return {id:id,name:nm,date:d,time:t};};
+  Demo['사진지우기']=function(tk,id){(Demo._pd||{people:[]}).people.forEach(function(p){p.photos=p.photos.filter(function(y){return y.id!==id;});});return {id:id,deleted:true};};
   Demo['사진올리기']=function(tk,name,date,time,du,w){return {id:'demo_up_'+name+'_'+date+'_'+Date.now(),file:date+'_'+(time||'0000').replace(':','')+'_'+name+'.jpg',date:date,time:time,worker:w};};
   Demo['사진받기']=function(tk,ids){var o={};ids.forEach(function(id){var t=id.replace('demo_','').split('_');
     o[id]='data:image/svg+xml;charset=utf-8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600"><rect width="600" height="600" fill="#cfd8dc"/><circle cx="300" cy="260" r="120" fill="#fff"/><text x="30" y="520" font-size="40" fill="#fff" font-family="sans-serif">'+(t[1]||'')+'</text><text x="30" y="570" font-size="34" fill="#fff" font-family="sans-serif">'+(t[0]||'')+'</text></svg>');});return o;};
