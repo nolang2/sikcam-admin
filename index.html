@@ -1826,6 +1826,17 @@ function renderStats(){
     var gt={gun:0,gunAmt:0,selfGun:0,claim:0};g.forEach(function(p){gt.gun+=p.gun;gt.gunAmt+=p.gunAmt;gt.selfGun+=p.selfGun;gt.claim+=p.claim;});
     if(S.st.bw||S.st.be)T={gun:gt.gun,gunAmt:gt.gunAmt,selfGun:gt.selfGun,claim:gt.claim};
     var fl=[S.st.be,S.st.bw?S.st.bw+' 배달':''].filter(Boolean).join(' · ');
+    // 배달인력으로 골랐을 때 다른 배달인력도 배달한 어르신이 있으면 화면에만 빨간 경고 (출력물에는 안 나옴. 문구: 사용자 지정 2026-12-15)
+    var mix=S.st.bw?g.filter(function(p){return Object.keys(p.workers||{}).filter(function(w){return w!=='(없음)';}).length>1;}):[];
+    if(mix.length){
+      var jo=function(w,a,b){var c=w.charCodeAt(w.length-1);return w+(c>=0xAC00&&c<=0xD7A3&&(c-0xAC00)%28?a:b);};
+      var wl=function(p){return Object.keys(p.workers).filter(function(w){return w!=='(없음)';});};
+      var m0=mix[0],ws=wl(m0),wn;
+      wn=ws.slice(0,-1).map(function(w,i){return i<ws.length-2?w+', ':jo(w,'과 ','와 ');}).join('')+ws[ws.length-1];
+      var msg='경고. 다른 배달인력도 배달한 어르신이 '+mix.length+'명 있습니다. '+mix.map(function(p){return p.name+'('+wl(p).map(function(w){return w+' '+p.workers[w]+'회';}).join(', ')+')';}).join(', ')+'. '+
+        jo(wn,'을','를')+' 조회하면 '+jo(m0.name,'이','가')+' 모두에게 나타나서 실제 합계보다 더 많이 나타납니다.';
+      $('tTools').insertAdjacentHTML('beforeend','<div style="width:100%;color:#B42318;font-weight:700;margin-top:6px">'+esc(msg)+'</div>');
+    }
     html+='<div class="page port"><h1>청구 세부내역서</h1><div class="meta"><span>'+esc(c['기관명']||'')+' · 진도군 청구분 (카드결제 제외)'+(fl?' · '+esc(fl):'')+'</span><span><b>'+per+'</b></span></div>'+
       '<table class="rp"><thead><tr><th>번호</th><th>성명</th><th>생년월일</th><th>수급종류</th><th>성별</th><th>제공횟수</th><th>계(원)</th><th>본인부담(원)</th><th>진도군 청구액(원)</th></tr></thead>';
     g.forEach(function(p,i){html+='<tr><td>'+(i+1)+'</td><td>'+esc(p.name)+'</td><td>'+esc(p.birth)+'</td><td>'+esc(p.kind)+'</td><td>'+esc(p.sex)+'</td><td class="r">'+p.gun+'</td><td class="r">'+won(p.gunAmt)+'</td><td class="r">'+won(p.selfGun)+'</td><td class="r">'+won(p.claim)+'</td></tr>';});
