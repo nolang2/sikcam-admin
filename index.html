@@ -1771,6 +1771,12 @@ function renderStats(){
     tools+='<select id="tWho"><option value="">전체 '+Object.keys(kn).length+'명</option><option value="@hold"'+(S.st.who==='@hold'?' selected':'')+'>결제 보류만</option>'+
       Object.keys(kn).sort().map(function(n){return '<option'+(n===S.st.who?' selected':'')+'>'+esc(n)+'</option>';}).join('')+'</select> ';
   }
+  if(tab==='b'){
+    var gb=pp.filter(function(p){return p.gun>0;}),wk={},eu={};
+    gb.forEach(function(p){Object.keys(p.workers||{}).forEach(function(w){if(w!=='(없음)')wk[w]=1;});if(p.eup)eu[p.eup]=1;});
+    tools+='<select id="tBw"><option value="">배달인력 전체</option>'+Object.keys(wk).sort().map(function(w){return '<option'+(w===S.st.bw?' selected':'')+'>'+esc(w)+'</option>';}).join('')+'</select> '+
+      '<select id="tBe"><option value="">읍면 전체</option>'+Object.keys(eu).sort().map(function(e){return '<option'+(e===S.st.be?' selected':'')+'>'+esc(e)+'</option>';}).join('')+'</select> ';
+  }
   if(tab==='c'||tab==='r'){
     var cand=tab==='c'?pp.filter(function(p){return p.gun>0;}):pp.filter(function(p){return p.self&&p.total>0;});
     tools+='<select id="tWho"><option value="">전체 '+cand.length+'명 (1명 1장)</option>'+cand.map(function(p){return '<option'+(p.name===S.st.who?' selected':'')+'>'+esc(p.name)+'</option>';}).join('')+'</select> '+
@@ -1779,6 +1785,8 @@ function renderStats(){
   tools+='<button class="main" id="tPrint">🖨 출력</button>';
   $('tTools').innerHTML=tools;
   if($('tWho'))$('tWho').onchange=function(){S.st.who=this.value;renderStats();};
+  if($('tBw'))$('tBw').onchange=function(){S.st.bw=this.value;renderStats();};
+  if($('tBe'))$('tBe').onchange=function(){S.st.be=this.value;renderStats();};
   if($('tIssue'))$('tIssue').onchange=function(){S.st.issue=this.value;renderStats();};
   $('tPrint').onclick=function(){window.print();};
   var landscape=false;
@@ -1814,11 +1822,14 @@ function renderStats(){
       bl.map(function(b){return '<tr><td>'+esc(b.name)+'</td><td class="r">'+b.n+'</td><td class="r">'+b.days+'일</td><td class="r">'+(b.hold?'<b style="color:#b25e00">'+b.hold+'식</b>':'')+'</td></tr>';}).join('')+'</table>';}
     html+='<div class="foot">식사GO 「제공내역」 카드결제(D열)=1인 줄 · 결제 보류는 도시락 입력에서 「카드 보류」로 저장한 것 · 확인 칸은 카드 단말기 내역과 맞춰 볼 때 쓰세요. 출력일 '+ymd(new Date())+'</div></div>';
   } else if(tab==='b'){
-    var g=pp.filter(function(p){return p.gun>0;});
-    html+='<div class="page port"><h1>청구 세부내역서</h1><div class="meta"><span>'+esc(c['기관명']||'')+' · 진도군 청구분 (카드결제 제외)</span><span><b>'+per+'</b></span></div>'+
+    var g=pp.filter(function(p){return p.gun>0&&(!S.st.bw||(p.workers||{})[S.st.bw])&&(!S.st.be||p.eup===S.st.be);});
+    var gt={gun:0,gunAmt:0,selfGun:0,claim:0};g.forEach(function(p){gt.gun+=p.gun;gt.gunAmt+=p.gunAmt;gt.selfGun+=p.selfGun;gt.claim+=p.claim;});
+    if(S.st.bw||S.st.be)T={gun:gt.gun,gunAmt:gt.gunAmt,selfGun:gt.selfGun,claim:gt.claim};
+    var fl=[S.st.be,S.st.bw?S.st.bw+' 배달':''].filter(Boolean).join(' · ');
+    html+='<div class="page port"><h1>청구 세부내역서</h1><div class="meta"><span>'+esc(c['기관명']||'')+' · 진도군 청구분 (카드결제 제외)'+(fl?' · '+esc(fl):'')+'</span><span><b>'+per+'</b></span></div>'+
       '<table class="rp"><thead><tr><th>번호</th><th>성명</th><th>생년월일</th><th>수급종류</th><th>성별</th><th>제공횟수</th><th>계(원)</th><th>본인부담(원)</th><th>진도군 청구액(원)</th></tr></thead>';
     g.forEach(function(p,i){html+='<tr><td>'+(i+1)+'</td><td>'+esc(p.name)+'</td><td>'+esc(p.birth)+'</td><td>'+esc(p.kind)+'</td><td>'+esc(p.sex)+'</td><td class="r">'+p.gun+'</td><td class="r">'+won(p.gunAmt)+'</td><td class="r">'+won(p.selfGun)+'</td><td class="r">'+won(p.claim)+'</td></tr>';});
-    html+='<tr class="tot"><td colspan="5">합계 ('+g.length+'명)</td><td class="r">'+T.gun+'</td><td class="r">'+won(T.gunAmt)+'</td><td class="r">'+won(T.selfGun)+'</td><td class="r">'+won(T.claim)+'</td></tr></table></div>';
+    html+='<tr class="tot"><td colspan="5">합계 ('+g.length+'명)</td><td class="r">'+T.gun+'</td><td class="r">'+won(T.gunAmt)+'</td><td class="r">'+won(T.selfGun)+'</td><td class="r">'+won(T.claim)+'</td></tr></table>'+(S.st.bw?'<div class="foot">배달인력으로 고르면 이 기간에 그 배달인력이 한 번이라도 배달한 분이 나오고, 제공횟수·금액은 그분의 진도군 청구분 전체입니다.</div>':'')+'</div>';
   } else {
     var list=tab==='c'?pp.filter(function(p){return p.gun>0;}):pp.filter(function(p){return p.self&&p.total>0;});
     if(S.st.who)list=list.filter(function(p){return p.name===S.st.who;});
